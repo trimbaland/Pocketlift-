@@ -1,4 +1,3 @@
-import hashlib
 import importlib.util
 import re
 import unittest
@@ -11,13 +10,20 @@ spec.loader.exec_module(module)
 
 
 class BundleTests(unittest.TestCase):
-    def test_v6_exact_recovery(self):
-        """The original APK's web asset is reproduced byte-for-byte."""
+    def test_main_bundle(self):
+        """Fully offline, with the V6 storage key and schema. V6 itself is preserved at commit d219ed2."""
         bundled = module.bundle(ROOT / "web/index.html")
-        self.assertEqual(hashlib.sha256(bundled).hexdigest(),
-                         "c45be7e873e8c1f19d8d9dcfa69db8e7ea7d73925e56c2cf18bc5fcf2d9e881e")
         self.assertEqual(len(re.findall(b'data:image/(gif|webp);base64,', bundled)), 32)
         self.assertIn(b"pocketlift-data-v1", bundled)
+        self.assertIn(b"schema:'pocketlift-1'", bundled)
+        self.assertNotIn(b'"assets/', bundled)
+        self.assertIsNone(re.search(rb"https?://|fetch\(|XMLHttpRequest", bundled))
+
+    def test_every_exercise_has_a_widget_icon(self):
+        keys = re.findall(r"def\('(\w+)'", (ROOT / "web/index.html").read_text())
+        self.assertEqual(len(keys), 16)
+        for key in keys:
+            self.assertTrue((ROOT / f"android/app/src/main/res/drawable-nodpi/ex_{key}.webp").exists(), key)
 
     def test_hotel_bundle(self):
         bundled = module.bundle(ROOT / "web/hotel/index.html")
@@ -28,7 +34,7 @@ class BundleTests(unittest.TestCase):
     def test_native_identity(self):
         manifest = (ROOT / "android/app/src/main/AndroidManifest.xml").read_text()
         wrapper = (ROOT / "android/app/src/main/java/app/pocketlift/motion/MainActivity.java").read_text()
-        self.assertIn('package="app.pocketlift.legacy"', manifest)
+        self.assertIn('package="app.pocketlift"', manifest)
         self.assertIn('android:minSdkVersion="26"', manifest)
         self.assertIn("https://app.pocketlift.local/", wrapper)
         self.assertNotIn("android.permission.INTERNET", manifest)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build an unsigned APK. Requires JDK 17, Python 3, zip, Android SDK platform 35 and build-tools.
+# Build an APK, signed when KEYSTORE (and KEYSTORE_PASS) are set. Requires JDK 17, Python 3, zip, Android SDK platform 35 and build-tools.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
@@ -9,20 +9,29 @@ bt="${ANDROID_BUILD_TOOLS:-$sdk/build-tools/35.0.0}"
 src="$root/android/app/src/main"
 out="$root/build/android"
 rm -rf "$out"
-mkdir -p "$out/assets" "$out/classes" "$out/dex" "$root/dist"
+mkdir -p "$out/gen" "$out/assets" "$out/classes" "$out/dex" "$root/dist"
 python3 "$root/tools/bundle.py" "$root/web/index.html" "$out/assets/index.html"
 "$bt/aapt2" compile --dir "$src/res" -o "$out/resources.zip"
 "$bt/aapt2" link -I "$jar" --manifest "$src/AndroidManifest.xml" \
-  -A "$out/assets" -o "$out/base.apk" "$out/resources.zip"
+  --java "$out/gen" -A "$out/assets" -o "$out/base.apk" "$out/resources.zip"
+mapfile -t sources < <(find "$src/java" "$out/gen" -name '*.java')
 if [[ -n "${ECJ_JAR:-}" ]]; then
   java -jar "$ECJ_JAR" -1.8 -proc:none -encoding UTF-8 -classpath "$jar" -d "$out/classes" \
-    "$src/java/app/pocketlift/motion/MainActivity.java"
+    "${sources[@]}"
 else
   javac --release 8 -encoding UTF-8 -classpath "$jar" -d "$out/classes" \
-    "$src/java/app/pocketlift/motion/MainActivity.java"
+    "${sources[@]}"
 fi
-"$bt/d8" --min-api 26 --lib "$jar" --output "$out/dex" \
-  "$out/classes/app/pocketlift/motion/MainActivity.class"
+if [[ -x "$bt/d8" ]]; then
+  find "$out/classes" -name '*.class' -print0 | xargs -0 "$bt/d8" --min-api 26 --lib "$jar" --output "$out/dex"
+else
+  "$bt/dx" --dex --min-sdk-version=26 --output="$out/dex/classes.dex" "$out/classes"
+fi
 (cd "$out/dex" && zip -q -j "$out/base.apk" classes.dex)
 "$bt/zipalign" -f 4 "$out/base.apk" "$root/dist/PocketLift-unsigned.apk"
 printf '%s\n' "Unsigned APK: $root/dist/PocketLift-unsigned.apk"
+if [[ -n "${KEYSTORE:-}" ]]; then
+  "$bt/apksigner" sign --ks "$KEYSTORE" --ks-pass "pass:${KEYSTORE_PASS:?Set KEYSTORE_PASS}" \
+    --out "$root/dist/PocketLift.apk" "$root/dist/PocketLift-unsigned.apk"
+  printf '%s\n' "Signed APK: $root/dist/PocketLift.apk"
+fi

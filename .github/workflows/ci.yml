@@ -17,6 +17,9 @@ jobs:
       - run: python -m pip install playwright
       - run: python -m playwright install --with-deps chromium
       - run: python tests/smoke_web.py
+      - run: python tests/coach_web.py snapshot.json
+      - run: sudo apt-get update && sudo apt-get install -y libandroid-json-org-java
+      - run: bash tools/test-android-logic.sh snapshot.json
   android:
     runs-on: ubuntu-latest
     steps:

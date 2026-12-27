@@ -74,6 +74,8 @@ def main():
             page.locator("#setform button[type=submit]").click()
             assert state(page)["draft"]["entries"]["lateral"]["0"]["reps"] == 12
             click(page, "finish-session")
+            expect(page.locator(".review")).to_have_count(1)
+            click(page, "close")
             data = state(page)
             assert data["draft"] is None and data["activeWorkout"] == "B"
             assert len(data["history"]) == 1

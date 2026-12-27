@@ -1,7 +1,21 @@
 package app.pocketlift.motion;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.appwidget.AppWidgetManager;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.webkit.JavascriptInterface;
+import android.webkit.JsResult;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.TextView;
@@ -9,18 +23,38 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-/**
- * Reconstructed from the small WebView wrapper in the recovered V6 compatibility APK.
- * Keep the original HTTPS base origin: changing it would orphan existing localStorage.
- */
+/** Offline WebView wrapper. Keep the HTTPS base origin: changing it would orphan existing localStorage. */
 public class MainActivity extends Activity {
+    private static final int PICK_FILE = 1, ASK_OVERLAY = 2;
+    private static MainActivity live;
+    static boolean visible;
+    private WebView webView;
+    private boolean ready;
+    private ValueCallback<Uri[]> picked;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        WebView webView = new WebView(this);
+        getWindow().setStatusBarColor(Icons.NAVY);
+        webView = new WebView(this);
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
-        webView.setWebViewClient(new WebViewClient());
+        webView.addJavascriptInterface(new Bridge(), "PocketNative");
+        webView.setWebChromeClient(new Dialogs());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; }
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // Android may reclaim the page in the background. Without this it would take the floating panel down too.
+                ready = false;
+                if (visible) recreate(); else finish();
+                return true;
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                ready = true;
+                route(getIntent());
+            }
+        });
+        live = this;
 
         try (InputStream input = getAssets().open("index.html");
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -36,6 +70,169 @@ public class MainActivity extends Activity {
             TextView fallback = new TextView(this);
             fallback.setText("PocketLift could not load its bundled workout guide. Reinstall only after saving your workout backup.");
             setContentView(fallback);
+        }
+    }
+
+    private void js(String code) {
+        if (ready) webView.evaluateJavascript(code, null);
+    }
+
+    /** Asks the web app to record sets logged on the floating panel. They stay queued if it is not running. */
+    static void sync() {
+        if (live != null) live.js("window.PocketLift&&PocketLift.sync()");
+    }
+
+    private void route(Intent intent) {
+        String day = intent == null ? null : intent.getStringExtra("day");
+        if (day == null || !day.matches("[ABCD]")) return;
+        js("window.PocketLift&&PocketLift.open('" + day + "'," + intent.getIntExtra("index", 0) + ")");
+        intent.removeExtra("day");
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        route(intent);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+        OverlayService.stop(this);
+        sync();
+        WorkoutWidget.refresh(this);
+    }
+
+    @Override
+    protected void onStop() {
+        visible = false;
+        org.json.JSONObject snap = Store.snapshot(this);
+        if (!isChangingConfigurations() && picked == null && Store.floatOn(this) && Settings.canDrawOverlays(this)
+            && snap != null && snap.optBoolean("running")) OverlayService.start(this, null, -1);
+        super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (live == this) live = null;
+        ready = false;
+        webView.destroy();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (!ready) {
+            super.onBackPressed();
+            return;
+        }
+        webView.evaluateJavascript("window.PocketLift?PocketLift.back():false", new ValueCallback<String>() {
+            @Override public void onReceiveValue(String handled) {
+                if (!"true".equals(handled)) moveTaskToBack(true);
+            }
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == PICK_FILE && picked != null) {
+            Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+            picked.onReceiveValue(uri == null ? null : new Uri[] {uri});
+            picked = null;
+        } else if (request == ASK_OVERLAY && Settings.canDrawOverlays(this)) {
+            showFloating();
+        }
+    }
+
+    private void showFloating() {
+        Store.setFloat(this, true);
+        org.json.JSONObject snap = Store.snapshot(this);
+        // onStop shows the panel once the app is out of the way.
+        if (snap != null && snap.optBoolean("running")) moveTaskToBack(true);
+        else sync();
+    }
+
+    /** Without a chrome client, WebView silently answers "no" to confirm() and hides alert(). */
+    private final class Dialogs extends WebChromeClient {
+        @Override public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
+            return ask(message, result, false);
+        }
+
+        @Override public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
+            return ask(message, result, true);
+        }
+
+        private boolean ask(String message, final JsResult result, boolean choice) {
+            if (isFinishing()) {
+                result.cancel();
+                return true;
+            }
+            AlertDialog.Builder dialog = new AlertDialog.Builder(MainActivity.this).setMessage(message)
+                .setPositiveButton("OK", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) { result.confirm(); }
+                })
+                .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                    @Override public void onCancel(DialogInterface d) { result.cancel(); }
+                });
+            if (choice) dialog.setNegativeButton("Cancel", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int which) { result.cancel(); }
+            });
+            dialog.show();
+            return true;
+        }
+
+        @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+            if (picked != null) picked.onReceiveValue(null);
+            picked = callback;
+            try {
+                startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_FILE);
+            } catch (ActivityNotFoundException error) {
+                picked = null;
+                return false;
+            }
+            return true;
+        }
+    }
+
+    /** Called from the bundled page only. It never loads remote content. */
+    private final class Bridge {
+        @JavascriptInterface public void push(String json) { Store.push(MainActivity.this, json); }
+        @JavascriptInterface public String events() { return Store.events(MainActivity.this).toString(); }
+        @JavascriptInterface public void ack(double id) { Store.ack(MainActivity.this, (long) id); }
+        @JavascriptInterface public boolean floating() { return OverlayService.showing(); }
+        @JavascriptInterface public boolean floatOn() { return Store.floatOn(MainActivity.this) && Settings.canDrawOverlays(MainActivity.this); }
+        @JavascriptInterface public void finished() { OverlayService.stop(MainActivity.this); }
+
+        @JavascriptInterface public void setFloat(boolean on) {
+            Store.setFloat(MainActivity.this, on);
+            if (on && !Settings.canDrawOverlays(MainActivity.this)) requestOverlay();
+        }
+
+        @JavascriptInterface public void showPanel() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (Settings.canDrawOverlays(MainActivity.this)) showFloating();
+                    else requestOverlay();
+                }
+            });
+        }
+
+        @JavascriptInterface public boolean pinWidget() {
+            AppWidgetManager manager = getSystemService(AppWidgetManager.class);
+            return manager != null && manager.isRequestPinAppWidgetSupported()
+                && manager.requestPinAppWidget(new ComponentName(MainActivity.this, WorkoutWidget.class), null, null);
+        }
+
+        private void requestOverlay() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    startActivityForResult(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName())), ASK_OVERLAY);
+                }
+            });
         }
     }
 }
