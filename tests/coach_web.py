@@ -165,6 +165,20 @@ def main():
             click(page, "theme", extra='[data-theme="dark"]')
             assert page.evaluate("document.documentElement.dataset.theme") == "dark"
 
+            # A backup carried by a private build fills gaps once and never overwrites the phone.
+            carried = saved([], {"hip": 25, "row": 72}, "D", steps={"hip": 0.25})
+            hook = "window.PocketNative.bundled = () => " + json.dumps(json.dumps(carried)) + ";"
+            for mine, expected, day_open in ((saved([], {}), 25, "D"), (saved(hip([8, 8, 8, 8]), {"hip": 60}), 60, "A")):
+                page = open_with(mine, [])
+                page.add_init_script(hook)
+                page.reload()
+                data = state(page)
+                assert data["weights"] == {"hip": expected, "row": 72} and data["activeWorkout"] == day_open, data
+                assert len(data["history"]) == len(mine["history"])
+            page.evaluate("k => { const s = JSON.parse(localStorage.getItem(k)); s.weights = {}; s.history = []; localStorage.setItem(k, JSON.stringify(s)); }", KEY)
+            page.reload()
+            assert "hip" not in state(page)["weights"], "A carried backup must only be used once"
+
             # Unreadable data is set aside, never overwritten.
             page = open_with('{"schema":"pocketlift-1","history":[{"broken')
             expect(page.locator(".notice")).to_contain_text("set aside")

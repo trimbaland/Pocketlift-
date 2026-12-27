@@ -250,6 +250,18 @@ public class MainActivity extends Activity {
 
     /** Called from the bundled page only. It never loads remote content. */
     private final class Bridge {
+        /** The owner's backup, present only in private builds made with SEED_JSON. */
+        @JavascriptInterface public String bundled() {
+            try (InputStream input = getAssets().open("seed.json"); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                return output.toString("UTF-8");
+            } catch (IOException none) {
+                return "";
+            }
+        }
+
         @JavascriptInterface public boolean dark() { return night(); }
         @JavascriptInterface public void bars(final boolean dark) {
             runOnUiThread(new Runnable() {

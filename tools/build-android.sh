@@ -12,6 +12,8 @@ rm -rf "$out"
 mkdir -p "$out/gen" "$out/assets" "$out/classes" "$out/dex" "$root/dist"
 cp "$root/web/index.html" "$out/assets/"
 cp -r "$root/web/assets" "$out/assets/assets"
+# Private builds only: carry the owner's backup. Never commit that file or share the resulting APK.
+if [[ -n "${SEED_JSON:-}" ]]; then cp "$SEED_JSON" "$out/assets/seed.json"; fi
 "$bt/aapt2" compile --dir "$src/res" -o "$out/resources.zip"
 "$bt/aapt2" link -I "$jar" --manifest "$src/AndroidManifest.xml" \
   --java "$out/gen" -A "$out/assets" -o "$out/base.apk" "$out/resources.zip"
