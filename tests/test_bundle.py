@@ -22,6 +22,7 @@ class BundleTests(unittest.TestCase):
     def test_every_exercise_has_a_widget_icon(self):
         keys = re.findall(r"def\('(\w+)'", (ROOT / "web/index.html").read_text())
         self.assertEqual(len(keys), 16)
+        self.assertFalse(list((ROOT / "web/assets").glob("*.gif")), "use animated WebP: it is far smaller")
         for key in keys:
             self.assertTrue((ROOT / f"android/app/src/main/res/drawable-nodpi/ex_{key}.webp").exists(), key)
 

@@ -14,7 +14,7 @@ FAKE_NATIVE = """
 window.fake = {snap: null, queue: %s, acked: 0};
 window.PocketNative = {push: s => fake.snap = JSON.parse(s), events: () => JSON.stringify(fake.queue),
   ack: id => { fake.acked = id; fake.queue = fake.queue.filter(e => e.id > id); }, floating: () => false,
-  floatOn: () => false, setFloat() {}, showPanel() { fake.shown = true; }, pinWidget: () => true, finished() {}};
+  floatOn: () => false, dark: () => !!window.fakeDark, bars: d => { fake.bars = d; }, setFloat() {}, showPanel() { fake.shown = true; }, pinWidget: () => true, finished() {}};
 """
 
 
@@ -50,7 +50,12 @@ def main():
                 page.goto(url)
                 return page
 
-            coach = lambda page, card: page.locator(f"#ex-{card} .coach")
+            def coach(page, card):
+                row = page.locator(f"#ex-{card} .row")
+                if row.get_attribute("aria-expanded") == "false":
+                    row.click()
+                return page.locator(f"#ex-{card} .coach")
+
             hip = lambda *sets, workout="A", weight=60: [session(workout, "hip", weight, r, (i + 1) * 100000) for i, r in enumerate(sets)]
 
             expect(coach(open_with(saved([], {"hip": 60})), "A0")).to_contain_text("Aim for 6+ reps")
@@ -74,14 +79,14 @@ def main():
             moving = open_with(saved(hip([8, 7, 7, 7], [8, 8, 7, 7], [8, 8, 8, 7]), {"hip": 60}))
             expect(coach(moving, "A0")).to_contain_text("Beat last time")
 
-            # Two taps log a set with reps, the rest timer starts, and the review compares sessions.
+            # One tap logs a set with reps, the rest timer starts, and the review compares sessions.
             page = open_with(saved(hip([9, 8, 8, 7]), {"hip": 60}))
             click(page, "start-session")
             for i, reps in enumerate([9, 8, 8, 8]):
-                click(page, "set", "hip", f'[data-i="{i}"]')
-                expect(page.locator(".restpill")).to_be_visible()
                 assert page.locator(".repgrid .target").inner_text() == str(reps)
-                click(page, "reps", "hip", f'[data-reps="{reps}"]')
+                click(page, "reps", "hip", f'[data-i="{i}"][data-reps="{reps}"]')
+                expect(page.locator(".restpill")).to_be_visible()
+            expect(page.locator("#ex-A1")).to_have_class("cardex open  ")
             click(page, "rest-skip")
             expect(page.locator(".restpill")).to_have_count(0)
             click(page, "finish-session")
@@ -91,9 +96,9 @@ def main():
             # Supersets: no rest after the first half, rest after the second.
             page = open_with(saved([], {}, "B"))
             click(page, "start-session")
-            click(page, "set", "incline", '[data-i="0"]')
+            click(page, "reps", "incline", '[data-reps="8"]')
             expect(page.locator(".restpill")).to_have_count(0)
-            click(page, "set", "pulldown", '[data-i="0"]')
+            click(page, "reps", "pulldown", '[data-reps="8"]')
             expect(page.locator(".restpill")).to_be_visible()
 
             # Progress, deleting one session, saving a backup file, and a forgotten session.
@@ -118,6 +123,47 @@ def main():
             click(page, "start-session")
             click(page, "finish-session")
             assert state(page)["draft"] is None and state(page)["history"] == []
+
+            # Body: trend, pace, combined insight, goal, editing, and old backups never erase weigh-ins.
+            page = open_with(saved([], {}))
+            click(page, "nav", extra='[data-view="body"]')
+            page.locator("#bodykg").fill("82.4")
+            page.locator("#bodywaist").fill("88")
+            page.locator("#bodyform button[type=submit]").click()
+            assert [(x["kg"], x["waist"]) for x in state(page)["body"]] == [(82.4, 88)]
+            expect(page.locator(".insight")).to_contain_text("Building your trend")
+            click(page, "weigh", extra='[data-by="0.1"]')
+            page.locator("#bodyform button[type=submit]").click()
+            assert [x["kg"] for x in state(page)["body"]] == [82.5]
+
+            day = 86400000
+            now = page.evaluate("Date.now()")
+            iso = lambda ago: page.evaluate("d=>{const t=new Date(Date.now()-d*864e5);return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`}", ago)
+            weigh = lambda per_week: [{"date": iso(ago), "kg": round(80 + per_week * -ago / 7, 1)} for ago in range(28, -1, -2)]
+            stronger = [session("A", "hip", w, [8, 8, 8, 8], now - ago * day) for w, ago in ((60, 30), (62.5, 10))]
+            weaker = [session("A", "hip", w, [8, 8, 8, 8], now - ago * day) for w, ago in ((60, 30), (55, 10))]
+            for rate, history, title in ((-0.4, stronger, "Lighter and stronger"), (-0.4, weaker, "both falling"), (-1.2, stronger, "Losing quickly"),
+                                         (0, stronger, "Weight is steady"), (0.4, stronger, "going up")):
+                page = open_with(saved(history, {"hip": 60}, body=weigh(rate), bodyGoal=78))
+                click(page, "nav", extra='[data-view="body"]')
+                expect(page.locator(".insight")).to_contain_text(title)
+            page = open_with(saved(stronger, {"hip": 60}, body=weigh(-0.4), bodyGoal=78))
+            click(page, "nav", extra='[data-view="body"]')
+            expect(page.locator(".stats")).to_contain_text("−0.4")
+            expect(page.locator('[data-action="body-goal"]')).to_contain_text("weeks at this pace")
+            page.locator("[data-chart]").click(position={"x": 60, "y": 60})
+            expect(page.locator(".read")).to_contain_text("trend")
+            click(page, "body-edit")
+            click(page, "body-delete")
+            assert len(state(page)["body"]) == 14
+            click(page, "nav", extra='[data-view="settings"]')
+            click(page, "import")
+            page.locator("#restoretext").fill(json.dumps(saved([], {"hip": 40})))
+            click(page, "restore-text")
+            assert len(state(page)["body"]) == 14 and state(page)["weights"]["hip"] == 40
+            click(page, "nav", extra='[data-view="settings"]')
+            click(page, "theme", extra='[data-theme="dark"]')
+            assert page.evaluate("document.documentElement.dataset.theme") == "dark"
 
             # Unreadable data is set aside, never overwritten.
             page = open_with('{"schema":"pocketlift-1","history":[{"broken')
@@ -150,7 +196,7 @@ def main():
                 Path(sys.argv[1]).write_text(json.dumps(page.evaluate("fake.snap")))
             assert not errors, errors
             browser.close()
-        print("PASS: coach, per-workout ranges, deload, rep logging, rest timer, review, damaged data and Android bridge.")
+        print("PASS: coach, body tracking, per-workout ranges, deload, rep logging, rest timer, review, damaged data and Android bridge.")
     finally:
         server.shutdown()
 

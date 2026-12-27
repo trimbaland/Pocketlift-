@@ -44,35 +44,41 @@ def main():
             page.on("dialog", lambda dialog: dialog.accept())
             page.goto(url)
             expect(page.locator(".cardex")).to_have_count(5)
-            expect(page.locator("h1")).to_have_text("PocketLift")
+            expect(page.locator("h1")).to_have_text("Workout A")
             for day, count in [("B", 6), ("C", 6), ("D", 6), ("A", 5)]:
                 click(page, "day", extra=f'[data-day="{day}"]')
                 expect(page.locator(".cardex")).to_have_count(count)
+            click(page, "focus", "hip")
             click(page, "lightbox", "hip")
             expect(page.locator("#motion-preview")).to_be_visible()
             page.wait_for_function("document.querySelector('#motion-preview').complete && document.querySelector('#motion-preview').naturalWidth > 0")
             click(page, "close")
 
+            click(page, "focus", "lateral")
             click(page, "edit-weight", "lateral")
             page.locator("#newweight").fill("7.5")
             page.locator("#weightform button[type=submit]").click()
             assert state(page)["weights"]["lateral"] == 7.5
             click(page, "day", extra='[data-day="D"]')
             # Finisher and ordinary lateral raise share the same working weight.
+            click(page, "focus", "finish")
             click(page, "edit-weight", "finish")
             expect(page.locator("#newweight")).to_have_value("7.5")
             click(page, "close")
 
             click(page, "day", extra='[data-day="A"]')
             click(page, "start-session")
-            click(page, "set", "lateral", '[data-i="0"]')
+            click(page, "focus", "lateral")
+            click(page, "reps", "lateral", '[data-reps="12"]')
             assert state(page)["draft"]["entries"]["lateral"]["0"]["done"]
             page.reload()
             assert state(page)["draft"]["entries"]["lateral"]["0"]["done"]
+            click(page, "focus", "lateral")
             click(page, "set", "lateral", '[data-i="0"]')
-            page.locator("#editreps").fill("12")
+            page.locator("#editreps").fill("13")
             page.locator("#setform button[type=submit]").click()
-            assert state(page)["draft"]["entries"]["lateral"]["0"]["reps"] == 12
+            assert state(page)["draft"]["entries"]["lateral"]["0"]["reps"] == 13
+            click(page, "rest-skip")
             click(page, "finish-session")
             expect(page.locator(".review")).to_have_count(1)
             click(page, "close")

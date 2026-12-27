@@ -7,19 +7,24 @@ import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.net.Uri;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -38,14 +43,27 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(Icons.NAVY);
         webView = new WebView(this);
+        bars(night());
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
         webView.addJavascriptInterface(new Bridge(), "PocketNative");
         webView.setWebChromeClient(new Dialogs());
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; }
+            /** Serves pictures straight from the APK when needed, and refuses everything else. */
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                String path = String.valueOf(request.getUrl().getPath());
+                if (!"app.pocketlift.local".equals(request.getUrl().getHost())) return null;
+                if (path.matches("/assets/[a-z-]+\\.webp")) {
+                    try {
+                        return new WebResourceResponse("image/webp", null, getAssets().open(path.substring(1)));
+                    } catch (IOException error) {
+                        // Falls through to not found.
+                    }
+                }
+                return new WebResourceResponse("text/plain", "UTF-8", 404, "Not found", null, new ByteArrayInputStream(new byte[0]));
+            }
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 // Android may reclaim the page in the background. Without this it would take the floating panel down too.
                 ready = false;
@@ -75,6 +93,25 @@ public class MainActivity extends Activity {
             fallback.setText("PocketLift could not load its bundled workout guide. Reinstall only after saving your workout backup.");
             setContentView(fallback);
         }
+    }
+
+    private boolean night() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void bars(boolean dark) {
+        getWindow().setStatusBarColor(dark ? 0xFF081319 : 0xFFF2F5F6);
+        getWindow().setNavigationBarColor(dark ? 0xFF0B1920 : 0xFFFFFFFF);
+        getWindow().setBackgroundDrawable(new ColorDrawable(dark ? 0xFF081319 : 0xFFF2F5F6));
+        webView.setBackgroundColor(dark ? 0xFF081319 : 0xFFF2F5F6);
+        getWindow().getDecorView().setSystemUiVisibility(dark ? 0
+            : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        js("window.PocketLift&&PocketLift.theme()");
     }
 
     private void js(String code) {
@@ -213,6 +250,12 @@ public class MainActivity extends Activity {
 
     /** Called from the bundled page only. It never loads remote content. */
     private final class Bridge {
+        @JavascriptInterface public boolean dark() { return night(); }
+        @JavascriptInterface public void bars(final boolean dark) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { MainActivity.this.bars(dark); }
+            });
+        }
         @JavascriptInterface public void push(String json) { Store.push(MainActivity.this, json); }
         @JavascriptInterface public String events() { return Store.events(MainActivity.this).toString(); }
         @JavascriptInterface public void ack(double id) { Store.ack(MainActivity.this, (long) id); }

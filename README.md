@@ -6,9 +6,11 @@ A lightweight, offline-first personal workout tracker for Android and the web.
 
 Four strength workouts (A–D) with animated form guides, shared working weights, set and rep logging, history and backup. No account, tracker or cloud service.
 
-New in 3.x:
+New since the original:
 
 - **Progressive overload coach.** Each exercise asks you to beat last time by a rep. When every set reaches the top of that workout's rep range, it suggests more weight. After three sessions with no extra reps, it suggests dropping about 10% and rebuilding.
+- **Body tab** for weight and optional waist. A smoothed trend filters daily swings, and the summary compares your weekly pace with your lifts. It cannot measure body fat directly.
+- **Light and dark themes**, one-tap set logging and a thumb-reach action bar.
 - **Progress view** with each exercise's best sets and trend.
 - **Rest timer** that also buzzes with the phone locked, aware of supersets, and two-tap set and rep logging.
 - **Home-screen widget** (Android) with a picture, sets and weight for every exercise.
@@ -29,7 +31,7 @@ From the repository root:
 python3 -m http.server 8000 --directory web
 ```
 
-Visit http://localhost:8000/ for the tracker, or http://localhost:8000/hotel/ for the standalone hotel guide. Data remains in the browser's local storage. The Android app is entirely offline. To create an offline single-file web copy, run:
+Visit http://localhost:8000/ for the tracker, or http://localhost:8000/hotel/ for the standalone hotel guide. Data remains in the browser's local storage. The Android app is entirely offline and loads its pictures on demand from the APK. To create an offline single-file web copy, run:
 
 ```sh
 python3 tools/bundle.py web/index.html dist/PocketLift.html
