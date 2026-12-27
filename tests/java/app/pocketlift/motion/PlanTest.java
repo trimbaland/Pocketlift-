@@ -30,13 +30,13 @@ public class PlanTest {
         // Hip thrust earned more weight, so the panel starts at the new target.
         JSONObject hip = Plan.items(snap, "A").getJSONObject(0);
         eq("up", hip.getString("status"));
-        eq(60.5, Plan.startWeight(hip));
+        eq(65.0, Plan.startWeight(hip));
         JSONObject event = log(snap, "A", 0, 1000);
         eq(91000L, event.getLong("restUntil"));
         eq(true, snap.getBoolean("running"));
         eq("A", Plan.day(snap, "C"));
         eq(1, Plan.done(hip));
-        eq(60.5, Plan.startWeight(hip));
+        eq(65.0, Plan.startWeight(hip));
         eq(0, Plan.next(Plan.items(snap, "A"), 0));
         for (int i = 0; i < 3; i++) log(snap, "A", 0, 1000);
         eq(-1, Plan.openSet(hip));

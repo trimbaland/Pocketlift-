@@ -8,7 +8,7 @@ Four strength workouts (A–D) with animated form guides, shared working weights
 
 New since the original:
 
-- **Progressive overload coach.** Each exercise asks you to beat last time by a rep. When every set reaches the top of that workout's rep range, it suggests more weight. After three sessions with no extra reps, it suggests dropping about 10% and rebuilding.
+- **Progressive overload coach.** Beat last time by a rep, then add weight when every set tops the range: up to about 10% for legs and hips, 5% for upper body. Increases are offered when you start a workout. A set far over range prompts more weight straight away. One flat session adds a minute of rest; a second triggers one lighter session, then a return to the old best.
 - **Body tab** for weight and optional waist. A smoothed trend filters daily swings, and the summary compares your weekly pace with your lifts. It cannot measure body fat directly.
 - **Light and dark themes**, one-tap set logging and a thumb-reach action bar.
 - **Progress view** with each exercise's best sets and trend.

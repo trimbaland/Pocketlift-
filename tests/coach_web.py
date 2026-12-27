@@ -63,21 +63,62 @@ def main():
             expect(coach(open_with(saved(hip([9, 8]), {"hip": 60})), "A0")).to_contain_text("Finish all 4 sets")
 
             page = open_with(saved(hip([10, 10, 10, 10]), {"hip": 60}))
-            expect(coach(page, "A0")).to_contain_text("Go up to 60.5 kg")
+            expect(coach(page, "A0")).to_contain_text("Go up to 65 kg")
             click(page, "use-target", "hip")
-            assert state(page)["weights"]["hip"] == 60.5
+            assert state(page)["weights"]["hip"] == 65
             expect(coach(page, "A0")).to_contain_text("Heavier than last time")
 
             # Workout C prescribes 8-12, so ten reps must not trigger more weight there.
             page = open_with(saved(hip([10, 10, 10], workout="C"), {"hip": 60}, "C"))
             expect(coach(page, "C1")).to_contain_text("11/10/10")
             page = open_with(saved(hip([12, 12, 12], workout="C"), {"hip": 60}, "C"))
-            expect(coach(page, "C1")).to_contain_text("Go up to 60.5 kg")
+            expect(coach(page, "C1")).to_contain_text("Go up to 65 kg")
 
             stuck = open_with(saved(hip([8, 8, 7, 7], [8, 8, 7, 7], [8, 7, 7, 7]), {"hip": 60}))
-            expect(coach(stuck, "A0")).to_contain_text("Reset to 54 kg")
+            expect(coach(stuck, "A0")).to_contain_text("Reset to 52.5 kg")
             moving = open_with(saved(hip([8, 7, 7, 7], [8, 8, 7, 7], [8, 8, 8, 7]), {"hip": 60}))
             expect(coach(moving, "A0")).to_contain_text("Beat last time")
+
+            # One flat session changes the plan, and a reset leads straight back to the old best.
+            flat = open_with(saved(hip([8, 8, 7, 7], [8, 8, 7, 7]), {"hip": 60}), [])
+            expect(coach(flat, "A0")).to_contain_text("Don’t stall")
+            assert flat.evaluate("fake.snap.workouts.A.items[0].rest") == 150
+            log = lambda *rows: [session("A", "hip", w, reps, (i + 1) * 100000) for i, (w, reps) in enumerate(rows)]
+            tired, fresh = [8, 8, 7, 7], [10, 10, 10, 10]
+            back = open_with(saved(log((60, tired), (60, tired), (60, tired), (52.5, fresh)), {"hip": 52.5}))
+            expect(coach(back, "A0")).to_contain_text("Go up to 57.5 kg")
+            back = open_with(saved(log((60, tired), (60, tired), (60, tired), (55, fresh)), {"hip": 55}))
+            expect(coach(back, "A0")).to_contain_text("Back to 60 kg")
+            again = open_with(saved(log((60, tired), (60, tired), (60, tired), (55, fresh), (60, tired)), {"hip": 60}))
+            expect(coach(again, "A0")).to_contain_text("Beat last time")
+            # Tiny steps never slow the lifter down, and big dumbbell jumps are earned with extra reps.
+            micro = saved(log((25, fresh)), {"hip": 25})
+            micro["steps"] = {"hip": 0.25}
+            expect(coach(open_with(micro), "A0")).to_contain_text("Go up to 27.5 kg")
+            db = lambda reps: saved([session("A", "bulgarian", 10, [reps] * 3, 100000)], {"bulgarian": 10})
+            expect(coach(open_with(db(12)), "A1")).to_contain_text("Reach 16 on every set")
+            expect(coach(open_with(db(16)), "A1")).to_contain_text("Go up to 12.5 kg")
+
+            # Earned weight is offered at the start, and an easy set prompts more straight away.
+            page = open_with(saved(log((60, fresh)), {"hip": 60}))
+            click(page, "start-session")
+            expect(page.locator(".modal")).to_contain_text("60 → 65 kg")
+            click(page, "start-go", extra="[data-accept]")
+            assert state(page)["weights"]["hip"] == 65 and state(page)["draft"]
+            click(page, "set-other", "hip")
+            click(page, "close")
+            page = open_with(saved([], {"hip": 60}))
+            click(page, "start-session")
+            assert page.locator(".modal").count() == 0
+            click(page, "set", "hip", '[data-i="0"]')
+            click(page, "reps", "hip", '[data-reps="10"]')
+            expect(page.locator(".coach")).to_have_count(0)
+            page = open_with(saved(log((60, [9, 9, 9, 9])), {"hip": 60}))
+            click(page, "start-session")
+            click(page, "reps", "hip", '[data-reps="13"]')
+            expect(page.locator(".coach.up")).to_contain_text("Too light")
+            click(page, "use-target", "hip")
+            assert state(page)["weights"]["hip"] == 65
 
             # One tap logs a set with reps, the rest timer starts, and the review compares sessions.
             page = open_with(saved(hip([9, 8, 8, 7]), {"hip": 60}))
