@@ -1,0 +1,37 @@
+name: PocketLift checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/smoke_web.py
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: bash tools/build-android.sh
+      - run: unzip -t dist/PocketLift-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PocketLift-unsigned
+          path: dist/PocketLift-unsigned.apk

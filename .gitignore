@@ -1,0 +1,22 @@
+# Local build products and configuration
+/build/
+/dist/
+/.gradle/
+/android/.gradle/
+**/build/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+*.pem
+.env
+.env.*
+**/__pycache__/
+.pytest_cache/
+.DS_Store
+# Personal training data and exports
+backups/
+*.backup.json
+pocketlift-data*.json
