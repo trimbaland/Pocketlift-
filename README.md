@@ -6,10 +6,11 @@ A lightweight, offline-first personal workout tracker for Android and the web.
 
 Four strength workouts (A–D) with animated form guides, shared working weights, set and rep logging, history and backup. No account, tracker or cloud service.
 
-New in 3.0:
+New in 3.x:
 
 - **Progressive overload coach.** Each exercise asks you to beat last time by a rep. When every set reaches the top of that workout's rep range, it suggests more weight. After three sessions with no extra reps, it suggests dropping about 10% and rebuilding.
-- **Rest timer**, aware of supersets, and two-tap set and rep logging.
+- **Progress view** with each exercise's best sets and trend.
+- **Rest timer** that also buzzes with the phone locked, aware of supersets, and two-tap set and rep logging.
 - **Home-screen widget** (Android) with a picture, sets and weight for every exercise.
 - **Floating panel** (Android) to log sets and see the rest timer above other apps. Needs Android's "display over other apps" permission.
 
@@ -67,5 +68,5 @@ Workout backups, real workout history, credentials and signing keys must never b
 ## Known limitations
 
 - Browser and Android on-device stores are independent; use backup/restore to move records.
-- The 3.0 widget, floating panel, dialogs and file picker compile and their shared rules are tested, but they have not been run on a phone or emulator.
+- The widget, floating panel, dialogs and file picker compile and their shared rules are tested, but they have not been run on a phone or emulator.
 - Exercise demonstrations are illustrations, not verified coaching videos.

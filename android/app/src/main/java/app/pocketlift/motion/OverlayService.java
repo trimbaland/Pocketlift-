@@ -1,6 +1,5 @@
 package app.pocketlift.motion;
 
-import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -15,8 +14,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
@@ -36,7 +33,7 @@ import org.json.JSONObject;
 
 /** Floating workout panel: a draggable bubble that expands to log sets above any other app. */
 public class OverlayService extends Service {
-    private static final String STOP = "app.pocketlift.STOP", REST_OVER = "app.pocketlift.REST_OVER", CHANNEL = "workout";
+    private static final String STOP = "app.pocketlift.STOP", CHANNEL = "workout";
     private static OverlayService live;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -50,7 +47,6 @@ public class OverlayService extends Service {
     private int reps = -1;
     private double weight = -1;
     private int undoIndex = -1, undoSet = -1;
-    private long alarmFor, buzzedFor;
 
     static void start(Context context, String day, int index) {
         Intent intent = new Intent(context, OverlayService.class);
@@ -84,13 +80,10 @@ public class OverlayService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (intent != null && REST_OVER.equals(intent.getAction())) {
-            restOver(snap);
-            if (root != null) return START_STICKY;
-            intent = null;
-        }
+        String before = day;
         String asked = intent == null ? null : intent.getStringExtra("day");
         day = Plan.day(snap, asked);
+        if (!day.equals(before)) undoIndex = -1;
         JSONArray items = Plan.items(snap, day);
         if (asked != null && asked.equals(day)) {
             select(Math.max(0, Math.min(items.length() - 1, intent.getIntExtra("index", 0))));
@@ -107,7 +100,6 @@ public class OverlayService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacksAndMessages(null);
-        getSystemService(AlarmManager.class).cancel(alarm());
         if (root != null) windows.removeView(root);
         root = null;
         if (live == this) live = null;
@@ -156,6 +148,7 @@ public class OverlayService extends Service {
         String now = Plan.day(snap, day);
         if (!now.equals(day)) {
             day = now;
+            undoIndex = -1;
             select(Math.max(0, Plan.firstOpen(Plan.items(snap, day))));
         }
         JSONArray items = Plan.items(snap, day);
@@ -167,14 +160,6 @@ public class OverlayService extends Service {
         clock = null;
         root.removeAllViews();
         root.addView(expanded ? card(snap, items, item, set) : bubble(item));
-        long until = snap.optLong("restUntil");
-        if (until > System.currentTimeMillis() && until != alarmFor) {
-            alarmFor = until;
-            getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, alarm());
-        } else if (until == 0 && alarmFor != 0) {
-            alarmFor = 0;
-            getSystemService(AlarmManager.class).cancel(alarm());
-        }
         getSystemService(NotificationManager.class).notify(1, notification());
         handler.removeCallbacks(tick);
         tick.run();
@@ -189,24 +174,11 @@ public class OverlayService extends Service {
                 long seconds = (left + 999) / 1000;
                 if (clock != null) clock.setText(seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60);
                 handler.postDelayed(this, 250);
-            } else if (until > 0) {
-                restOver(snap);
+            } else if (clock != null) {
+                render();
             }
         }
     };
-
-    private void restOver(JSONObject snap) {
-        long until = snap.optLong("restUntil");
-        if (until == 0 || until == buzzedFor || until > System.currentTimeMillis() + 500) return;
-        buzzedFor = until;
-        if (System.currentTimeMillis() - until > 60000) {
-            send(0);
-            return;
-        }
-        Vibrator vibrator = getSystemService(Vibrator.class);
-        if (vibrator != null) vibrator.vibrate(VibrationEffect.createWaveform(new long[] {0, 250, 120, 250}, -1));
-        send(0);
-    }
 
     private void send(long restUntil) {
         try {
@@ -456,11 +428,6 @@ public class OverlayService extends Service {
                 }
             }
         });
-    }
-
-    private PendingIntent alarm() {
-        return PendingIntent.getForegroundService(this, 2, new Intent(this, OverlayService.class).setAction(REST_OVER),
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private Notification notification() {

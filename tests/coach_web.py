@@ -96,6 +96,29 @@ def main():
             click(page, "set", "pulldown", '[data-i="0"]')
             expect(page.locator(".restpill")).to_be_visible()
 
+            # Progress, deleting one session, saving a backup file, and a forgotten session.
+            page = open_with(saved(hip([8, 8, 8, 8], [9, 9, 9, 9]), {"hip": 60}))
+            click(page, "nav", extra='[data-view="history"]')
+            expect(page.locator(".liftrow")).to_contain_text("↑ 3%")
+            click(page, "lift", "hip")
+            expect(page.locator(".trend")).to_be_visible()
+            click(page, "close")
+            click(page, "delete-session")
+            assert [x["id"] for x in state(page)["history"]] == ["100000"]
+            click(page, "nav", extra='[data-view="settings"]')
+            with page.expect_download() as got:
+                click(page, "share-backup")
+            assert json.loads(Path(got.value.path()).read_text())["weights"]["hip"] == 60
+            old = saved([], {"hip": 60})
+            old["draft"] = {"id": "x", "workout": "A", "started": 1000, "entries": {"hip": {"0": {"done": True, "reps": 8, "weight": 60, "time": 9000}}}}
+            page = open_with(old)
+            click(page, "finish-session")
+            assert state(page)["history"][0]["ended"] == 9000
+            page = open_with(saved([], {}))
+            click(page, "start-session")
+            click(page, "finish-session")
+            assert state(page)["draft"] is None and state(page)["history"] == []
+
             # Unreadable data is set aside, never overwritten.
             page = open_with('{"schema":"pocketlift-1","history":[{"broken')
             expect(page.locator(".notice")).to_contain_text("set aside")

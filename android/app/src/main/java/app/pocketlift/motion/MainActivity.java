@@ -19,18 +19,21 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 
 /** Offline WebView wrapper. Keep the HTTPS base origin: changing it would orphan existing localStorage. */
 public class MainActivity extends Activity {
-    private static final int PICK_FILE = 1, ASK_OVERLAY = 2;
+    private static final int PICK_FILE = 1, ASK_OVERLAY = 2, SAVE_FILE = 3;
     private static MainActivity live;
     static boolean visible;
     private WebView webView;
     private boolean ready;
     private ValueCallback<Uri[]> picked;
+    private String saving;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -55,6 +58,7 @@ public class MainActivity extends Activity {
             }
         });
         live = this;
+        RestAlarm.channel(this);
 
         try (InputStream input = getAssets().open("index.html");
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -109,7 +113,7 @@ public class MainActivity extends Activity {
     protected void onStop() {
         visible = false;
         org.json.JSONObject snap = Store.snapshot(this);
-        if (!isChangingConfigurations() && picked == null && Store.floatOn(this) && Settings.canDrawOverlays(this)
+        if (!isChangingConfigurations() && picked == null && saving == null && Store.floatOn(this) && Settings.canDrawOverlays(this)
             && snap != null && snap.optBoolean("running")) OverlayService.start(this, null, -1);
         super.onStop();
     }
@@ -142,6 +146,16 @@ public class MainActivity extends Activity {
             Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
             picked.onReceiveValue(uri == null ? null : new Uri[] {uri});
             picked = null;
+        } else if (request == SAVE_FILE && saving != null) {
+            String text = saving;
+            saving = null;
+            if (result != RESULT_OK || data == null || data.getData() == null) return;
+            try (OutputStream output = getContentResolver().openOutputStream(data.getData(), "wt")) {
+                output.write(text.getBytes("UTF-8"));
+                Toast.makeText(this, "Backup saved", Toast.LENGTH_SHORT).show();
+            } catch (IOException | RuntimeException error) {
+                new AlertDialog.Builder(this).setMessage("The backup could not be saved. Use Copy backup instead.").setPositiveButton("OK", null).show();
+            }
         } else if (request == ASK_OVERLAY && Settings.canDrawOverlays(this)) {
             showFloating();
         }
@@ -216,6 +230,21 @@ public class MainActivity extends Activity {
                 @Override public void run() {
                     if (Settings.canDrawOverlays(MainActivity.this)) showFloating();
                     else requestOverlay();
+                }
+            });
+        }
+
+        @JavascriptInterface public void saveFile(final String name, final String text) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    saving = text;
+                    try {
+                        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("application/json").putExtra(Intent.EXTRA_TITLE, name), SAVE_FILE);
+                    } catch (ActivityNotFoundException error) {
+                        saving = null;
+                        Toast.makeText(MainActivity.this, "No file app found. Use Copy backup instead.", Toast.LENGTH_LONG).show();
+                    }
                 }
             });
         }

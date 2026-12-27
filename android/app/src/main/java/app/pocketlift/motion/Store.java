@@ -88,6 +88,8 @@ final class Store {
         final Context app = context.getApplicationContext();
         MAIN.post(new Runnable() {
             @Override public void run() {
+                JSONObject snap = snapshot(app);
+                RestAlarm.follow(app, snap == null ? 0 : snap.optLong("restUntil"));
                 WorkoutWidget.refresh(app);
                 OverlayService.refresh();
                 if (tellApp) MainActivity.sync();
