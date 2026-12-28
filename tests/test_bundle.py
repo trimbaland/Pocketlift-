@@ -13,7 +13,7 @@ class BundleTests(unittest.TestCase):
     def test_main_bundle(self):
         """Fully offline, with the V6 storage key and schema. V6 itself is preserved at commit d219ed2."""
         bundled = module.bundle(ROOT / "web/index.html")
-        self.assertEqual(len(re.findall(b'data:image/(gif|webp);base64,', bundled)), 32)
+        self.assertEqual(len(re.findall(b'data:image/(gif|webp);base64,', bundled)), 52)
         self.assertIn(b"pocketlift-data-v1", bundled)
         self.assertIn(b"schema:'pocketlift-1'", bundled)
         self.assertNotIn(b'"assets/', bundled)
@@ -25,12 +25,6 @@ class BundleTests(unittest.TestCase):
         self.assertFalse(list((ROOT / "web/assets").glob("*.gif")), "use animated WebP: it is far smaller")
         for key in keys:
             self.assertTrue((ROOT / f"android/app/src/main/res/drawable-nodpi/ex_{key}.webp").exists(), key)
-
-    def test_hotel_bundle(self):
-        bundled = module.bundle(ROOT / "web/hotel/index.html")
-        self.assertEqual(bundled.count(b"data:image/gif;base64,"), 10)
-        self.assertNotIn(b"Exeter", bundled)
-        self.assertNotIn(b'"assets/', bundled)
 
     def test_native_identity(self):
         manifest = (ROOT / "android/app/src/main/AndroidManifest.xml").read_text()

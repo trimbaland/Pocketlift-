@@ -100,23 +100,9 @@ def main():
             assert len(state(page)["history"]) == 1 and state(page)["weights"]["lateral"] == 7.5
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Horizontal overflow"
 
-            # Separate hotel mode: visual guide and timer controls.
-            page.goto(url + "/hotel/")
-            expect(page.locator("#overview")).to_be_visible()
-            page.locator("#start-session").click()
-            expect(page.locator("#session-screen")).to_be_visible()
-            page.locator("#step-pause").click()
-            expect(page.locator("#step-pause")).to_contain_text("Resume")
-            page.locator("#step-next").click()
-            page.locator("#leave-workout").click()
-            expect(page.locator("#overview")).to_be_visible()
-            page.locator("#photo-shortcut").click()
-            expect(page.locator("#photo-screen")).to_be_visible()
-            page.locator("#photo-finish").click()
-            expect(page.locator("#photo-complete")).to_be_visible()
             assert not errors, errors
             browser.close()
-        print("PASS: 4 workout days, motion, working-weight sharing, session persistence, set editing, history, backup restore, mobile width, hotel timer and photo mode.")
+        print("PASS: 4 workout days, motion, working-weight sharing, session persistence, set editing, history, backup restore, mobile width.")
     finally:
         server.shutdown()
 

@@ -11,6 +11,7 @@ New since the original:
 - **Progressive overload coach.** Beat last time by a rep, then add weight when every set tops the range: up to about 10% for legs and hips, 5% for upper body. Increases are offered when you start a workout. A set far over range prompts more weight straight away. One flat session adds a minute of rest; a second triggers one lighter session, then a return to the old best. A lift that starts too heavy (most sets under range) gets a lighter weight to build from. Steps default to the owner's gym: 6 kg cable stack, 2.5 kg barbell and dumbbell jumps; change them in Settings.
 - **Body tab** for weight and optional waist. A smoothed trend filters daily swings, and the summary compares your weekly pace with your lifts. It cannot measure body fat directly.
 - **Light and dark themes**, one-tap set logging and a thumb-reach action bar.
+- **Travel mode**: the owner's band-only hotel week (arrival pump plus A–D) with a guided timer, beeps, a screen that stays on, and a photo session.
 - **Progress view** with each exercise's best sets and trend.
 - **Rest timer** that also buzzes with the phone locked, aware of supersets, and two-tap set and rep logging.
 - **Home-screen widget** (Android) with a picture, sets and weight for every exercise.
@@ -19,7 +20,6 @@ New since the original:
 - `web/index.html` — editable main application.
 - `web/assets/` — original exercise pictures and movement loops as separate binary assets.
 - `android/app/src/main/` — reconstructed Android WebView wrapper and original icon.
-- `web/hotel/` — separate, later hotel workout guide with a guided timer, restored from the 1 December 2026 edition; location-specific branding has been removed. It is not a replacement for the main tracker.
 - `tools/` — deterministic offline bundler and Android build command.
 - `tests/` — recovery verification and synthetic-user browser smoke tests.
 
@@ -31,11 +31,10 @@ From the repository root:
 python3 -m http.server 8000 --directory web
 ```
 
-Visit http://localhost:8000/ for the tracker, or http://localhost:8000/hotel/ for the standalone hotel guide. Data remains in the browser's local storage. The Android app is entirely offline and loads its pictures on demand from the APK. To create an offline single-file web copy, run:
+Visit http://localhost:8000/. Data remains in the browser's local storage. The Android app is entirely offline and loads its pictures on demand from the APK. To create an offline single-file web copy, run:
 
 ```sh
 python3 tools/bundle.py web/index.html dist/PocketLift.html
-python3 tools/bundle.py web/hotel/index.html dist/PocketLift-Hotel.html
 ```
 
 ## Build Android
@@ -60,6 +59,7 @@ python3 -m pip install playwright
 python3 -m playwright install chromium
 python3 tests/smoke_web.py
 python3 tests/coach_web.py build/snapshot.json   # create build/ first
+python3 tests/travel_web.py
 bash tools/test-android-logic.sh build/snapshot.json
 ```
 

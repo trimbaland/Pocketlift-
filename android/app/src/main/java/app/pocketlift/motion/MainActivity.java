@@ -13,6 +13,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
 import android.webkit.RenderProcessGoneDetail;
@@ -47,6 +48,7 @@ public class MainActivity extends Activity {
         bars(night());
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
+        webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
         webView.addJavascriptInterface(new Bridge(), "PocketNative");
         webView.setWebChromeClient(new Dialogs());
         webView.setWebViewClient(new WebViewClient() {
@@ -260,6 +262,15 @@ public class MainActivity extends Activity {
             } catch (IOException none) {
                 return "";
             }
+        }
+
+        @JavascriptInterface public void awake(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            });
         }
 
         @JavascriptInterface public boolean dark() { return night(); }
