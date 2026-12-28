@@ -8,7 +8,7 @@ Four strength workouts (A–D) with animated form guides, shared working weights
 
 New since the original:
 
-- **Progressive overload coach.** Beat last time by a rep, then add weight when every set tops the range: up to about 10% for legs and hips, 5% for upper body. Increases are offered when you start a workout. A set far over range prompts more weight straight away. One flat session adds a minute of rest; a second triggers one lighter session, then a return to the old best.
+- **Progressive overload coach.** Beat last time by a rep, then add weight when every set tops the range: up to about 10% for legs and hips, 5% for upper body. Increases are offered when you start a workout. A set far over range prompts more weight straight away. One flat session adds a minute of rest; a second triggers one lighter session, then a return to the old best. A lift that starts too heavy (most sets under range) gets a lighter weight to build from. Steps default to the owner's gym: 6 kg cable stack, 2.5 kg barbell and dumbbell jumps; change them in Settings.
 - **Body tab** for weight and optional waist. A smoothed trend filters daily swings, and the summary compares your weekly pace with your lifts. It cannot measure body fat directly.
 - **Light and dark themes**, one-tap set logging and a thumb-reach action bar.
 - **Progress view** with each exercise's best sets and trend.

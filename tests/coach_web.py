@@ -93,11 +93,32 @@ def main():
             expect(coach(again, "A0")).to_contain_text("Beat last time")
             # Tiny steps never slow the lifter down, and big dumbbell jumps are earned with extra reps.
             micro = saved(log((25, fresh)), {"hip": 25})
-            micro["steps"] = {"hip": 0.25}
+            micro["steps"], micro["equip"] = {"hip": 0.25}, 1
             expect(coach(open_with(micro), "A0")).to_contain_text("Go up to 27.5 kg")
             db = lambda reps: saved([session("A", "bulgarian", 10, [reps] * 3, 100000)], {"bulgarian": 10})
             expect(coach(open_with(db(12)), "A1")).to_contain_text("Reach 16 on every set")
             expect(coach(open_with(db(16)), "A1")).to_contain_text("Go up to 12.5 kg")
+
+            # This gym: a 6 kg cable stack. Old guesses are corrected once, later choices are kept.
+            one = lambda key, wk, w, *rows: [session(wk, key, w, x, (i + 1) * 100000) for i, x in enumerate(rows)]
+            old = saved(one("row", "C", 72, [12] * 3), {"row": 72}, "C")
+            old["steps"] = {"row": 2.5, "hip": 0.25}
+            page = open_with(old)
+            assert "row" not in state(page)["steps"] and "hip" not in state(page)["steps"]
+            row_c = page.evaluate("[...document.querySelectorAll('.cardex')].findIndex(x => /Row/.test(x.textContent))")
+            expect(coach(page, f"C{row_c}")).to_contain_text("Go up to 78 kg")
+            kept = saved([], {"row": 72}, "C", equip=1)
+            kept["steps"] = {"row": 2.5}
+            assert state(open_with(kept))["steps"]["row"] == 2.5
+            # A 100% jump is never suggested, however many reps are logged.
+            side = open_with(saved(one("lateral", "A", 6, [30] * 3), {"lateral": 6}))
+            expect(coach(side, "A3")).to_contain_text("Slow it down")
+            # Started too heavy: lighten once it is clear, but allow one rough session after moving up.
+            expect(coach(open_with(saved(hip([4, 4, 3, 3]), {"hip": 60})), "A0")).to_contain_text("Build from")
+            kick = open_with(saved(one("kickback", "D", 18, [12] * 2), {"kickback": 18}, "D"))
+            expect(coach(kick, "D4")).to_contain_text("Beat last time")
+            rough = open_with(saved(log((55, fresh), (60, [6, 5, 5, 4])), {"hip": 60}))
+            expect(coach(rough, "A0")).to_contain_text("Beat last time")
 
             # Earned weight is offered at the start, and an easy set prompts more straight away.
             page = open_with(saved(log((60, fresh)), {"hip": 60}))
