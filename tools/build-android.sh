@@ -15,8 +15,12 @@ cp -r "$root/web/assets" "$out/assets/assets"
 # Private builds only: carry the owner's backup. Never commit that file or share the resulting APK.
 if [[ -n "${SEED_JSON:-}" ]]; then cp "$SEED_JSON" "$out/assets/seed.json"; fi
 "$bt/aapt2" compile --dir "$src/res" -o "$out/resources.zip"
-"$bt/aapt2" link -I "$jar" --manifest "$src/AndroidManifest.xml" \
-  --java "$out/gen" -A "$out/assets" -o "$out/base.apk" "$out/resources.zip"
+# APP_ID and APP_LABEL make a copy that installs beside the normal app, with its own data.
+sed -e "s/package=\"app.pocketlift\"/package=\"${APP_ID:-app.pocketlift}\"/" \
+  -e "s/<application android:label=\"PocketLift\"/<application android:label=\"${APP_LABEL:-PocketLift}\"/" \
+  "$src/AndroidManifest.xml" > "$out/AndroidManifest.xml"
+"$bt/aapt2" link -I "$jar" --manifest "$out/AndroidManifest.xml" \
+  --custom-package app.pocketlift --java "$out/gen" -A "$out/assets" -o "$out/base.apk" "$out/resources.zip"
 mapfile -t sources < <(find "$src/java" "$out/gen" -name '*.java')
 if [[ -n "${ECJ_JAR:-}" ]]; then
   java -jar "$ECJ_JAR" -1.8 -proc:none -encoding UTF-8 -classpath "$jar" -d "$out/classes" \

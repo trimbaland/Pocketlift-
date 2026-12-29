@@ -49,6 +49,8 @@ The result is `dist/PocketLift-unsigned.apk`. Custom SDK paths can be supplied v
 
 To sign it, also set `KEYSTORE` and `KEYSTORE_PASS`. The result is `dist/PocketLift.apk`. Always sign updates with the same key and never commit it.
 
+If that key is lost, set `APP_ID` (such as `app.pocketlift.next`) and `APP_LABEL` to build a copy that installs beside the existing app. Move the data with Settings → Copy and Restore.
+
 **Moving from the old app:** see [docs/MIGRATION.md](docs/MIGRATION.md).
 
 ## Verify
