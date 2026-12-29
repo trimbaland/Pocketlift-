@@ -76,6 +76,11 @@ final class Plan {
         return openSet(partner) >= 0 ? 0 : partner.optInt("rest");
     }
 
+    /** What to do, such as 4×6–10. */
+    static String plan(JSONObject item) {
+        return item.optInt("sets") + "×" + item.optString("reps").replaceAll("\\s*/.*", "");
+    }
+
     static double startWeight(JSONObject item) {
         if ("up".equals(item.optString("status")) || "deload".equals(item.optString("status"))) return item.optDouble("target", 0);
         return item.isNull("weight") ? 0 : item.optDouble("weight", 0);

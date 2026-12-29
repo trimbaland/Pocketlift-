@@ -25,5 +25,12 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/workout_widget" />
         </receiver>
+        <receiver android:name="app.pocketlift.motion.ThinWidget" android:exported="true"
+            android:label="PocketLift thin strip">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/thin_widget" />
+        </receiver>
     </application>
 </manifest>
