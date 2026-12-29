@@ -43,9 +43,9 @@ def main():
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.on("dialog", lambda dialog: dialog.accept())
             page.goto(url)
-            expect(page.locator(".cardex")).to_have_count(6)
+            expect(page.locator(".cardex")).to_have_count(5)
             expect(page.locator("h1")).to_have_text("Workout A")
-            for day, count in [("B", 6), ("C", 6), ("D", 6), ("A", 6)]:
+            for day, count in [("B", 6), ("C", 5), ("D", 6), ("A", 5)]:
                 click(page, "day", extra=f'[data-day="{day}"]')
                 expect(page.locator(".cardex")).to_have_count(count)
             click(page, "focus", "hip")

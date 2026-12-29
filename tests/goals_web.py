@@ -1,6 +1,7 @@
 """Goals, weekly sets, added sets, effort, pain and long breaks, using synthetic data only."""
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -154,14 +155,14 @@ def main():
             restore(page, saved([], {"hip": 40}))
             assert state(page)["plan"]["focus"] == ["back"]
             restore(page, saved([], {}, plan={"v": 2, "focus": ["<b>", "__proto__", "abs"], "days": 99, "extra": {"C:rdl": 40, "Z:x": 1}}))
-            assert state(page)["plan"] == {"v": 2, "focus": ["abs"], "days": 4, "extra": {"C:rdl": 1}, "set": False}
+            assert state(page)["plan"] == {"v": 2, "focus": ["abs"], "days": 4, "short": False, "extra": {"C:rdl": 1}, "set": False}
 
             # Moving to the rebalanced plan: added sets it now includes are dropped, chosen goals stay, and nothing logged changes.
             before = hip((5, 60, [9, 8, 8, 8]))
             old_d = session("D", "kickback", 12, [15, 15], NOW - 6 * DAY)
             old_d["entries"]["finish"] = {"0": {"done": True, "reps": 18, "weight": 6, "time": NOW - 6 * DAY}}
             page = open_with(saved([old_d] + before, {"hip": 60, "kickback": 12}, plan={"focus": ["glutes", "chest"], "days": 3, "extra": {"C:rdl": 1, "A:crunch": 2}, "set": True}))
-            assert state(page)["plan"] == {"v": 2, "focus": ["glutes", "chest"], "days": 3, "extra": {}, "set": True}
+            assert state(page)["plan"] == {"v": 2, "focus": ["glutes", "chest"], "days": 3, "short": False, "extra": {}, "set": True}
             assert state(page)["history"] == [old_d] + before and state(page)["weights"]["kickback"] == 12
             click(page, "nav", extra='[data-view="history"]')
             expect(page.locator(".history-item").last).to_contain_text("Cable Glute Kickback")
@@ -180,21 +181,92 @@ def main():
                 shot(page, f"7-{key}")
                 click(page, "close")
 
-            # The cable machine stops at 60 kg: ask for reps, never 66 kg. Logging more proves the limit wrong.
+            # The cable machine stops at about 72 kg: ask for reps, never 78 kg. Logging more proves the limit wrong.
             def row(weight, reps):
                 page = open_with(saved([session("B", "row", weight, [reps] * 3, NOW - 5 * DAY)], {"row": weight}, "B"))
                 item = page.evaluate("fake.snap.workouts.B.items[2]")
                 page.close()
                 return item
-            assert row(54, 12)["target"] == 60
-            top = row(60, 12)
-            assert top["target"] == 60 and "Heaviest cable weight" in top["title"] and top["targets"][0] == 13, top
-            assert row(72, 12)["target"] == 78
+            assert row(66, 12)["target"] == 72
+            top = row(72, 12)
+            assert top["target"] == 72 and "Heaviest cable weight" in top["title"] and top["targets"][0] == 13, top
+            assert row(84, 12)["target"] == 90
+            # A working weight above it is enough, for every cable exercise, even with nothing logged there.
+            page = open_with(saved([session("B", "row", 72, [12] * 3, NOW - 5 * DAY)], {"row": 72, "pulldown": 78}, "B"))
+            assert page.evaluate("fake.snap.workouts.B.items[2].target") == 78
 
             # A lift that is new to a workout starts from what was done elsewhere.
             page = open_with(saved([session("C", "flat", 20, [10, 10, 9], NOW - 5 * DAY)], {"flat": 20}))
-            flat = page.evaluate("fake.snap.workouts.A.items[3]")
+            flat = page.evaluate("fake.snap.workouts.A.items[1]")
             assert flat["targets"] == [9, 9, 9] and "workout C" in flat["coach"], flat
+
+            # Short on time: one set fewer each, remembered, without changing the plan's weekly sets.
+            page = open_with(saved(hip((5, 60, [8, 8, 8, 8])), {"hip": 60, "goblet": 20, "flat": 17.5}))
+            def minutes():
+                out = []
+                for day in "BCDA":
+                    click(page, "day", extra=f'[data-day="{day}"]')
+                    out.append(int(re.search(r"about (\d+) min", page.locator("#app").inner_text()).group(1)))
+                return out
+            assert max(minutes()) <= 40
+            click(page, "short", extra='[data-v="1"]')
+            assert max(minutes()) <= 30
+            click(page, "nav", extra='[data-view="history"]')
+            expect(page.locator("#gaps .fix")).to_have_count(0)
+            click(page, "nav", extra='[data-view="train"]')
+            page.reload()
+            assert [x["sets"] for x in page.evaluate("fake.snap.workouts.A.items")] == [3, 2, 2, 2, 2]
+            shot(page, "8-short")
+            click(page, "start-session")
+            for i in range(3):
+                click(page, "reps", "hip", f'[data-i="{i}"][data-reps="10"]')
+            click(page, "rest-skip")
+            click(page, "finish-session")
+            click(page, "close")
+            assert state(page)["history"][-1]["short"] is True
+            click(page, "nav", extra='[data-view="train"]')
+            click(page, "day", extra='[data-day="A"]')
+            click(page, "short", extra='[data-v="0"]')
+            up = page.evaluate("fake.snap.workouts.A.items[0]")
+            assert up["status"] == "up" and up["sets"] == 4, up
+            # Sets already logged stay visible when short is chosen halfway through.
+            page = open_with(saved([], {"hip": 60}))
+            click(page, "start-session")
+            for i in range(4):
+                click(page, "reps", "hip", f'[data-i="{i}"][data-reps="8"]')
+            click(page, "short", extra='[data-v="1"]')
+            assert page.evaluate("fake.snap.workouts.A.items.map(x=>x.sets)") == [4, 2, 2, 2, 2]
+
+            # Weights are plates only. The picture adds up to the weight, and uses at most two 15s.
+            def load(page, key):
+                box = page.locator(f'.cardex:has([data-key="{key}"]) .plates')
+                if not box.count():
+                    click(page, "focus", key)
+                return box.locator("div").inner_text().split()
+            for key, weight, want in [("hip", 35, ["15", "2.5"]), ("hip", 60, ["15", "2.5", "×6"]), ("flat", 32.5, ["2.5", "×6", "1.25"]), ("goblet", 20, ["2.5", "×4"])]:
+                page = open_with(saved([], {key: weight}))
+                assert load(page, key) == want, (key, weight, load(page, key))
+            page = open_with(saved([], {"hip": 36}))
+            load(page, "hip")
+            expect(page.locator("#ex-A0 .plates")).to_contain_text("Closest is 35 kg")
+            page = open_with(saved([], {"hip": 60}))
+            load(page, "hip")
+            expect(page.locator("#ex-A0 .plates")).to_contain_text("Each side of the bar")
+            page.locator("#ex-A0 .plates").evaluate("e => e.scrollIntoView({block: 'center'})")
+            shot(page, "9-plates")
+            click(page, "focus", "lateral")
+            expect(page.locator("#ex-A4 .plates")).to_have_count(0)
+            click(page, "nav", extra='[data-view="settings"]')
+            page.locator('[data-action="plate"]').first.scroll_into_view_if_needed()
+            click(page, "plate", extra='[data-p="10"]')
+            click(page, "plate", extra='[data-p="5"]')
+            shot(page, "10-own-plates")
+            page.reload()
+            assert state(page)["plates"] == [15, 10, 5, 2.5, 1.25] and state(page)["weights"]["hip"] == 60
+            click(page, "nav", extra='[data-view="train"]')
+            assert load(page, "hip") == ["15", "10", "5"]
+            restore(page, saved([], {"hip": 40}, plates=["<b>", 5, 999]))
+            assert state(page)["plates"] == [5]
 
             page = open_with(data, "dark")
             page.evaluate("fakeDark = true")
@@ -204,7 +276,7 @@ def main():
             shot(page, "5-goals-dark")
             assert not errors, errors
             browser.close()
-        print("PASS: rebalanced plan, cable limit, goals, weekly sets, added sets, effort, pain, long breaks and backups.")
+        print("PASS: rebalanced plan, cable limit, plates, short workouts, goals, weekly sets, added sets, effort, pain, long breaks and backups.")
     finally:
         server.shutdown()
 

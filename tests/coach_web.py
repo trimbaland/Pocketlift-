@@ -70,11 +70,12 @@ def main():
             assert state(page)["weights"]["hip"] == 65
             expect(coach(page, "A0")).to_contain_text("Heavier than last time")
 
-            # Workout C prescribes 8-12, so ten reps must not trigger more weight there.
-            page = open_with(saved(hip([10, 10, 10], workout="C"), {"hip": 60}, "C"))
-            expect(coach(page, "C1")).to_contain_text("11/10 reps")
-            page = open_with(saved(hip([12, 12, 12], workout="C"), {"hip": 60}, "C"))
-            expect(coach(page, "C1")).to_contain_text("Go up to 65 kg")
+            # An 8-12 lift must not go up at ten reps, as the 6-10 hip thrust does.
+            chest = lambda wk, reps, weight: saved([session(wk, "flat", weight, [reps] * 3, RECENT)], {"flat": weight}, wk)
+            page = open_with(chest("C", 10, 20))
+            expect(coach(page, "C1")).to_contain_text("11/10/10 reps")
+            page = open_with(chest("C", 14, 20))
+            expect(coach(page, "C1")).to_contain_text("Go up to 22.5 kg")
 
             stuck = open_with(saved(hip([8, 8, 7, 7], [8, 8, 7, 7], [8, 7, 7, 7]), {"hip": 60}))
             expect(coach(stuck, "A0")).to_contain_text("Reset to 52.5 kg")
@@ -97,24 +98,24 @@ def main():
             micro = saved(log((25, fresh)), {"hip": 25})
             micro["steps"], micro["equip"] = {"hip": 0.25}, 1
             expect(coach(open_with(micro), "A0")).to_contain_text("Go up to 27.5 kg")
-            db = lambda reps: saved([session("A", "bulgarian", 10, [reps] * 3, RECENT)], {"bulgarian": 10})
-            expect(coach(open_with(db(12)), "A1")).to_contain_text("Reach 16 on every set")
-            expect(coach(open_with(db(16)), "A1")).to_contain_text("Go up to 12.5 kg")
+            db = lambda reps: saved([session("C", "lunge", 10, [reps] * 3, RECENT)], {"lunge": 10}, "C")
+            expect(coach(open_with(db(12)), "C3")).to_contain_text("Reach 16 on every set")
+            expect(coach(open_with(db(16)), "C3")).to_contain_text("Go up to 12.5 kg")
 
             # This gym: a 6 kg cable stack. Old guesses are corrected once, later choices are kept.
             one = lambda key, wk, w, *rows: [session(wk, key, w, x, RECENT + (i + 1) * 100000) for i, x in enumerate(rows)]
-            old = saved(one("row", "C", 72, [12] * 3), {"row": 72}, "C")
+            old = saved(one("row", "C", 60, [12] * 3), {"row": 60}, "C")
             old["steps"] = {"row": 2.5, "hip": 0.25}
             page = open_with(old)
             assert "row" not in state(page)["steps"] and "hip" not in state(page)["steps"]
             row_c = page.evaluate("[...document.querySelectorAll('.cardex')].findIndex(x => /Row/.test(x.textContent))")
-            expect(coach(page, f"C{row_c}")).to_contain_text("Go up to 78 kg")
+            expect(coach(page, f"C{row_c}")).to_contain_text("Go up to 66 kg")
             kept = saved([], {"row": 72}, "C", equip=1)
             kept["steps"] = {"row": 2.5}
             assert state(open_with(kept))["steps"]["row"] == 2.5
             # A 100% jump is never suggested, however many reps are logged.
             side = open_with(saved(one("lateral", "A", 6, [30] * 3), {"lateral": 6}))
-            expect(coach(side, "A5")).to_contain_text("Slow it down")
+            expect(coach(side, "A4")).to_contain_text("Slow it down")
             # Started too heavy: lighten once it is clear, but allow one rough session after moving up.
             expect(coach(open_with(saved(hip([4, 4, 3, 3]), {"hip": 60})), "A0")).to_contain_text("Build from")
             kick = open_with(saved(one("rear", "D", 18, [9] * 2), {"rear": 18}, "D"))
