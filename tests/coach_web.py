@@ -72,7 +72,7 @@ def main():
 
             # Workout C prescribes 8-12, so ten reps must not trigger more weight there.
             page = open_with(saved(hip([10, 10, 10], workout="C"), {"hip": 60}, "C"))
-            expect(coach(page, "C1")).to_contain_text("11/10/10")
+            expect(coach(page, "C1")).to_contain_text("11/10 reps")
             page = open_with(saved(hip([12, 12, 12], workout="C"), {"hip": 60}, "C"))
             expect(coach(page, "C1")).to_contain_text("Go up to 65 kg")
 
@@ -114,11 +114,11 @@ def main():
             assert state(open_with(kept))["steps"]["row"] == 2.5
             # A 100% jump is never suggested, however many reps are logged.
             side = open_with(saved(one("lateral", "A", 6, [30] * 3), {"lateral": 6}))
-            expect(coach(side, "A3")).to_contain_text("Slow it down")
+            expect(coach(side, "A5")).to_contain_text("Slow it down")
             # Started too heavy: lighten once it is clear, but allow one rough session after moving up.
             expect(coach(open_with(saved(hip([4, 4, 3, 3]), {"hip": 60})), "A0")).to_contain_text("Build from")
-            kick = open_with(saved(one("kickback", "D", 18, [12] * 2), {"kickback": 18}, "D"))
-            expect(coach(kick, "D4")).to_contain_text("Beat last time")
+            kick = open_with(saved(one("rear", "D", 18, [9] * 2), {"rear": 18}, "D"))
+            expect(coach(kick, "D5")).to_contain_text("Beat last time")
             rough = open_with(saved(log((55, fresh), (60, [6, 5, 5, 4])), {"hip": 60}))
             expect(coach(rough, "A0")).to_contain_text("Beat last time")
 

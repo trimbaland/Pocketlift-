@@ -4,13 +4,15 @@ The coach is a fixed set of rules that runs on the phone. It suggests; the perso
 
 ## What the plan gives each week
 
-One run of A–D, counting a helping muscle as half a set:
+The four workouts are balanced across the whole body, for three or four workouts of about 40 minutes a week. Weekly sets, counting a helping muscle as half a set:
 
-| Glutes | Side delts | Biceps | Triceps | Back | Quads | Chest | Hamstrings | Abs |
-|---|---|---|---|---|---|---|---|---|
-| 17 | 15.5 | 11 | 11 | 10 | 8 | 7 | 3 | 2 |
+| | Back | Glutes | Biceps | Triceps | Side shoulders | Chest | Quads | Abs | Rear shoulders | Hamstrings |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Before 4.5, four workouts | 10 | 17 | 11 | 11 | 15.5 | 7 | 8 | 2 | 3 | 3 |
+| Now, four workouts | 13 | 13.5 | 12.5 | 12.5 | 11.5 | 10 | 7 | 6 | 5 | 4 |
+| Now, three workouts | 9.8 | 10.1 | 9.4 | 9.4 | 8.6 | 7.5 | 5.3 | 4.5 | 3.8 | 3 |
 
-There is no direct calf work. Which muscle a set counts towards is our own judgement (`works` in `web/index.html`).
+Hamstrings stay light in a three-workout week and there is no direct calf work; both are trade-offs for time. Which muscle a set counts towards is our own judgement (`works` in `web/index.html`).
 
 ## Rules
 
@@ -22,6 +24,8 @@ There is no direct calf work. Which muscle a set counts towards is our own judge
 | Easy sets are not a plateau | Without effort there is nothing to reset from, so the coach asks for harder sets first. |
 | Add reps, then weight | Both build similar muscle ([Plotkin et al.](https://peerj.com/articles/14142)), so reps can carry progress when the next weight is a big jump. |
 | Rest at least 60 seconds | Resting over 60 seconds has a small benefit; over 90 adds little ([Singer et al.](https://www.frontiersin.org/articles/10.3389/fspor.2024.1429789/full)). Rests of 45 seconds became 60. |
+| Overhead triceps extensions beside pushdowns | In 21 people over 12 weeks, triceps grew about 20% training overhead and 14% with the arm at the side ([Maeo et al.](https://www.pubmed.gov/35819335/)). |
+| Stop at the cable machine's 60 kg (`CABLE_MAX`) and ask for reps instead | It is the machine's limit. If more has been logged, the limit is wrong and is ignored. |
 | Keep opposite-muscle supersets | Similar growth in about 37% less time, though long-term evidence is thin ([meta-analysis](https://pmc.ncbi.nlm.nih.gov/articles/PMC12011898/)). |
 | No scheduled deload weeks | A planned week off mid-programme did not help growth and cost some strength ([Coleman et al.](https://pubmed.ncbi.nlm.nih.gov/38274324/)). The coach eases off only in response to a plateau, pain or time away. |
 | Keep split squats and lunges beside hip thrusts | Hip thrusts and squats grew glutes similarly, but squats grew thighs more ([Plotkin et al.](https://www.pubmed.gov/37877099/)). |

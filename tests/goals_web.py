@@ -85,18 +85,19 @@ def main():
             # Goals start from the plan, are confirmed once and survive a reload. Weights and history are untouched.
             data = saved(hip((5, 60, [9, 8, 8, 8])), {"hip": 60})
             page = open_with(data)
-            expect(page.locator("#goalprompt")).to_contain_text("glutes and side delts")
+            expect(page.locator("#goalprompt")).to_contain_text("whole body evenly")
             shot(page, "1-goal-question")
             click(page, "goals", extra='[data-v="yes"]')
             page.reload()
             expect(page.locator("#goalprompt")).to_have_count(0)
             assert state(page)["weights"] == {"hip": 60} and len(state(page)["history"]) == 1
 
-            # The real plan covers both goals, but hamstrings and abs fall short.
+            # Four workouts a week cover every muscle. Three leave hamstrings just short.
             click(page, "nav", extra='[data-view="history"]')
-            expect(page.locator("#gaps .fix")).to_have_count(2)
+            expect(page.locator("#gaps .fix")).to_have_count(0)
+            click(page, "days", extra='[data-d="3"]')
+            expect(page.locator("#gaps .fix")).to_have_count(1)
             expect(page.locator("#gaps")).to_contain_text("Hamstrings: 3 sets a week")
-            expect(page.locator("#gaps")).to_contain_text("Abs: 2 sets a week")
             page.locator("#goals").scroll_into_view_if_needed()
             shot(page, "2-goals")
             page.locator("#gaps").evaluate("e => e.scrollIntoView()")
@@ -106,20 +107,21 @@ def main():
             click(page, "sets", extra='[data-slot="C:rdl"]')
             assert state(page)["plan"]["extra"] == {"C:rdl": 1}
             rdl = page.evaluate("fake.snap.workouts.C.items[0]")
-            assert rdl["sets"] == 4 and len(rdl["done"]) == 4 and len(rdl["targets"]) == 4, rdl
+            assert rdl["sets"] == 5 and len(rdl["done"]) == 5 and len(rdl["targets"]) == 5, rdl
             page.reload()
-            assert page.evaluate("fake.snap.workouts.C.items[0].sets") == 4
+            assert page.evaluate("fake.snap.workouts.C.items[0].sets") == 5
             click(page, "nav", extra='[data-view="history"]')
             click(page, "sets", extra='[data-by="-1"]')
-            assert page.evaluate("fake.snap.workouts.C.items[0].sets") == 3
+            assert page.evaluate("fake.snap.workouts.C.items[0].sets") == 4
 
             # Goals change what the plan is measured against, three at most.
             click(page, "focus-muscle", extra='[data-m="chest"]')
-            expect(page.locator("#gaps .fix").first).to_contain_text("Chest: 7 sets a week")
-            click(page, "focus-muscle", extra='[data-m="back"]')
-            assert state(page)["plan"]["focus"] == ["glutes", "delts", "chest"]
+            expect(page.locator("#gaps .fix").first).to_contain_text("Chest: 7.5 sets a week")
+            for muscle in ("back", "delts", "glutes"):
+                click(page, "focus-muscle", extra=f'[data-m="{muscle}"]')
+            assert state(page)["plan"]["focus"] == ["chest", "back", "delts"]
             click(page, "days", extra='[data-d="2"]')
-            expect(page.locator("#gaps")).to_contain_text("Glutes: 8.5 sets a week")
+            expect(page.locator("#gaps")).to_contain_text("Back: 6.5 sets a week")
 
             # The effort question comes after the last set only, and is optional.
             page = open_with(saved([], {"hip": 60}))
@@ -148,11 +150,51 @@ def main():
                 click(page, "import")
                 page.locator("#restoretext").fill(json.dumps(backup))
                 click(page, "restore-text")
-            page = open_with(saved([], {}, plan={"focus": ["back"], "days": 3, "extra": {}, "set": True}))
+            page = open_with(saved([], {}, plan={"v": 2, "focus": ["back"], "days": 3, "extra": {}, "set": True}))
             restore(page, saved([], {"hip": 40}))
             assert state(page)["plan"]["focus"] == ["back"]
-            restore(page, saved([], {}, plan={"focus": ["<b>", "__proto__", "abs"], "days": 99, "extra": {"C:rdl": 40, "Z:x": 1}}))
-            assert state(page)["plan"] == {"focus": ["abs"], "days": 4, "extra": {"C:rdl": 2}, "set": False}
+            restore(page, saved([], {}, plan={"v": 2, "focus": ["<b>", "__proto__", "abs"], "days": 99, "extra": {"C:rdl": 40, "Z:x": 1}}))
+            assert state(page)["plan"] == {"v": 2, "focus": ["abs"], "days": 4, "extra": {"C:rdl": 1}, "set": False}
+
+            # Moving to the rebalanced plan: added sets it now includes are dropped, chosen goals stay, and nothing logged changes.
+            before = hip((5, 60, [9, 8, 8, 8]))
+            old_d = session("D", "kickback", 12, [15, 15], NOW - 6 * DAY)
+            old_d["entries"]["finish"] = {"0": {"done": True, "reps": 18, "weight": 6, "time": NOW - 6 * DAY}}
+            page = open_with(saved([old_d] + before, {"hip": 60, "kickback": 12}, plan={"focus": ["glutes", "chest"], "days": 3, "extra": {"C:rdl": 1, "A:crunch": 2}, "set": True}))
+            assert state(page)["plan"] == {"v": 2, "focus": ["glutes", "chest"], "days": 3, "extra": {}, "set": True}
+            assert state(page)["history"] == [old_d] + before and state(page)["weights"]["kickback"] == 12
+            click(page, "nav", extra='[data-view="history"]')
+            expect(page.locator(".history-item").last).to_contain_text("Cable Glute Kickback")
+            expect(page.locator(".history-item").last).to_contain_text("Finisher")
+
+            # Every exercise in the plan has a picture and a movement guide.
+            page = open_with(saved([], {}, "D"))
+            click(page, "focus", "rear")
+            page.locator("#ex-D5").scroll_into_view_if_needed()
+            shot(page, "6-rear-fly")
+            for key in ("overhead", "rear"):
+                if not page.locator(f'[data-action="lightbox"][data-key="{key}"]').count():
+                    click(page, "focus", key)
+                click(page, "lightbox", key)
+                page.wait_for_function("document.querySelector('#motion-preview')?.naturalWidth > 0")
+                shot(page, f"7-{key}")
+                click(page, "close")
+
+            # The cable machine stops at 60 kg: ask for reps, never 66 kg. Logging more proves the limit wrong.
+            def row(weight, reps):
+                page = open_with(saved([session("B", "row", weight, [reps] * 3, NOW - 5 * DAY)], {"row": weight}, "B"))
+                item = page.evaluate("fake.snap.workouts.B.items[2]")
+                page.close()
+                return item
+            assert row(54, 12)["target"] == 60
+            top = row(60, 12)
+            assert top["target"] == 60 and "Heaviest cable weight" in top["title"] and top["targets"][0] == 13, top
+            assert row(72, 12)["target"] == 78
+
+            # A lift that is new to a workout starts from what was done elsewhere.
+            page = open_with(saved([session("C", "flat", 20, [10, 10, 9], NOW - 5 * DAY)], {"flat": 20}))
+            flat = page.evaluate("fake.snap.workouts.A.items[3]")
+            assert flat["targets"] == [9, 9, 9] and "workout C" in flat["coach"], flat
 
             page = open_with(data, "dark")
             page.evaluate("fakeDark = true")
@@ -162,7 +204,7 @@ def main():
             shot(page, "5-goals-dark")
             assert not errors, errors
             browser.close()
-        print("PASS: goals, weekly sets, added sets, effort, pain, long breaks and backups.")
+        print("PASS: rebalanced plan, cable limit, goals, weekly sets, added sets, effort, pain, long breaks and backups.")
     finally:
         server.shutdown()
 
