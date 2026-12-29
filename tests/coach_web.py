@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import threading
+import time
 from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -10,6 +11,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 from smoke_web import KEY, ROOT, QuietHandler, click, state
 
+RECENT = int(time.time() * 1000) - 5 * 86400000  # recent, so the coach does not see a long break
 FAKE_NATIVE = """
 window.fake = {snap: null, queue: %s, acked: 0};
 window.PocketNative = {push: s => fake.snap = JSON.parse(s), events: () => JSON.stringify(fake.queue),
@@ -56,7 +58,7 @@ def main():
                     row.click()
                 return page.locator(f"#ex-{card} .coach")
 
-            hip = lambda *sets, workout="A", weight=60: [session(workout, "hip", weight, r, (i + 1) * 100000) for i, r in enumerate(sets)]
+            hip = lambda *sets, workout="A", weight=60: [session(workout, "hip", weight, r, RECENT + (i + 1) * 100000) for i, r in enumerate(sets)]
 
             expect(coach(open_with(saved([], {"hip": 60})), "A0")).to_contain_text("Aim for 6+ reps")
             expect(coach(open_with(saved(hip([9, 8, 8, 7]), {"hip": 60})), "A0")).to_contain_text("9/8/8/8")
@@ -83,7 +85,7 @@ def main():
             flat = open_with(saved(hip([8, 8, 7, 7], [8, 8, 7, 7]), {"hip": 60}), [])
             expect(coach(flat, "A0")).to_contain_text("Don’t stall")
             assert flat.evaluate("fake.snap.workouts.A.items[0].rest") == 150
-            log = lambda *rows: [session("A", "hip", w, reps, (i + 1) * 100000) for i, (w, reps) in enumerate(rows)]
+            log = lambda *rows: [session("A", "hip", w, reps, RECENT + (i + 1) * 100000) for i, (w, reps) in enumerate(rows)]
             tired, fresh = [8, 8, 7, 7], [10, 10, 10, 10]
             back = open_with(saved(log((60, tired), (60, tired), (60, tired), (52.5, fresh)), {"hip": 52.5}))
             expect(coach(back, "A0")).to_contain_text("Go up to 57.5 kg")
@@ -95,12 +97,12 @@ def main():
             micro = saved(log((25, fresh)), {"hip": 25})
             micro["steps"], micro["equip"] = {"hip": 0.25}, 1
             expect(coach(open_with(micro), "A0")).to_contain_text("Go up to 27.5 kg")
-            db = lambda reps: saved([session("A", "bulgarian", 10, [reps] * 3, 100000)], {"bulgarian": 10})
+            db = lambda reps: saved([session("A", "bulgarian", 10, [reps] * 3, RECENT)], {"bulgarian": 10})
             expect(coach(open_with(db(12)), "A1")).to_contain_text("Reach 16 on every set")
             expect(coach(open_with(db(16)), "A1")).to_contain_text("Go up to 12.5 kg")
 
             # This gym: a 6 kg cable stack. Old guesses are corrected once, later choices are kept.
-            one = lambda key, wk, w, *rows: [session(wk, key, w, x, (i + 1) * 100000) for i, x in enumerate(rows)]
+            one = lambda key, wk, w, *rows: [session(wk, key, w, x, RECENT + (i + 1) * 100000) for i, x in enumerate(rows)]
             old = saved(one("row", "C", 72, [12] * 3), {"row": 72}, "C")
             old["steps"] = {"row": 2.5, "hip": 0.25}
             page = open_with(old)
@@ -171,7 +173,7 @@ def main():
             expect(page.locator(".trend")).to_be_visible()
             click(page, "close")
             click(page, "delete-session")
-            assert [x["id"] for x in state(page)["history"]] == ["100000"]
+            assert [x["id"] for x in state(page)["history"]] == [str(RECENT + 100000)]
             click(page, "nav", extra='[data-view="settings"]')
             with page.expect_download() as got:
                 click(page, "share-backup")

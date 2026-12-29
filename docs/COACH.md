@@ -1,0 +1,28 @@
+# Coach rules and the research behind them
+
+The coach is a fixed set of rules that runs on the phone. It suggests; the person accepts. General guidance, not medical advice.
+
+## What the plan gives each week
+
+One run of A–D, counting a helping muscle as half a set:
+
+| Glutes | Side delts | Biceps | Triceps | Back | Quads | Chest | Hamstrings | Abs |
+|---|---|---|---|---|---|---|---|---|
+| 17 | 15.5 | 11 | 11 | 10 | 8 | 7 | 3 | 2 |
+
+There is no direct calf work. Which muscle a set counts towards is our own judgement (`works` in `web/index.html`).
+
+## Rules
+
+| Rule | Why |
+|---|---|
+| A goal muscle should get 10 or more sets a week, any other at least 4 | More sets build more muscle, with shrinking returns. [Pelland et al.](https://sportrxiv.org/index.php/server/preprint/view/460) put the minimum at about 4 weekly sets and the most efficient range at 5–10, counting helping sets as half. [ACSM's 2026 update](https://acsm.org/resistance-training-guidelines-update-2026/) suggests about 10 per muscle. |
+| No more than 5 sets of one exercise per workout | Our own cap, to keep sessions a sensible length. |
+| Ask how many reps were left after the last set; 3 or more counts as 2 extra reps | Sets closer to failure build more muscle, while strength gains are similar ([Robinson et al.](https://sportrxiv.org/index.php/server/preprint/view/295)). People underestimate what is left by about one rep ([Halperin et al.](https://cris.iucc.ac.il/en/publications/accuracy-in-predicting-repetitions-to-task-failure-in-resistance-/)), so crediting 2 is cautious. |
+| Easy sets are not a plateau | Without effort there is nothing to reset from, so the coach asks for harder sets first. |
+| Add reps, then weight | Both build similar muscle ([Plotkin et al.](https://peerj.com/articles/14142)), so reps can carry progress when the next weight is a big jump. |
+| Rest at least 60 seconds | Resting over 60 seconds has a small benefit; over 90 adds little ([Singer et al.](https://www.frontiersin.org/articles/10.3389/fspor.2024.1429789/full)). Rests of 45 seconds became 60. |
+| Keep opposite-muscle supersets | Similar growth in about 37% less time, though long-term evidence is thin ([meta-analysis](https://pmc.ncbi.nlm.nih.gov/articles/PMC12011898/)). |
+| No scheduled deload weeks | A planned week off mid-programme did not help growth and cost some strength ([Coleman et al.](https://pubmed.ncbi.nlm.nih.gov/38274324/)). The coach eases off only in response to a plateau, pain or time away. |
+| Keep split squats and lunges beside hip thrusts | Hip thrusts and squats grew glutes similarly, but squats grew thighs more ([Plotkin et al.](https://www.pubmed.gov/37877099/)). |
+| Pain, or over 21 days away: start about 10% lighter | Our own caution, not a research threshold. After pain, the coach will not send the person back to the weight that hurt as an "old best". |

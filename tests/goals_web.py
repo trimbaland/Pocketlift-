@@ -1,0 +1,171 @@
+"""Goals, weekly sets, added sets, effort, pain and long breaks, using synthetic data only."""
+import json
+import os
+import sys
+import threading
+import time
+from functools import partial
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright, expect
+from coach_web import FAKE_NATIVE, saved, session
+from smoke_web import KEY, ROOT, QuietHandler, click, state
+
+DAY = 86400000
+NOW = int(time.time() * 1000)
+
+
+def main():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=ROOT / "web"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}"
+    shots = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+    errors = []
+    try:
+        with sync_playwright() as p:
+            launch = {"args": ["--no-sandbox"]}
+            if os.getenv("CHROMIUM_PATH"):
+                launch["executable_path"] = os.environ["CHROMIUM_PATH"]
+            browser = p.chromium.launch(**launch)
+
+            def open_with(data, scheme="light"):
+                page = browser.new_context(viewport={"width": 360, "height": 780}, device_scale_factor=2, is_mobile=True, has_touch=True, color_scheme=scheme).new_page()
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.on("dialog", lambda dialog: dialog.accept())
+                page.add_init_script(f"if(!sessionStorage.seeded){{localStorage.setItem({json.dumps(KEY)},{json.dumps(json.dumps(data))});sessionStorage.seeded=1}}")
+                page.add_init_script(FAKE_NATIVE % "[]")
+                page.goto(url)
+                return page
+
+            def shot(page, name):
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{name}: horizontal overflow"
+                if shots:
+                    page.wait_for_timeout(300)
+                    page.screenshot(path=shots / f"{name}.png")
+
+            def hip(*rows, **last):
+                """(days ago, weight, reps) per session; keyword fields go on the last set of the last one."""
+                out = [session("A", "hip", w, reps, NOW - days * DAY) for days, w, reps in rows]
+                if last:
+                    sets = out[-1]["entries"]["hip"]
+                    sets[str(len(sets) - 1)].update(last)
+                return out
+
+            def plan(history, weight=60):
+                page = open_with(saved(history, {"hip": weight}))
+                item = page.evaluate("fake.snap.workouts.A.items[0]")
+                page.close()
+                return item
+
+            # Effort: plenty left earns weight two reps sooner; without it the same reps do not.
+            assert plan(hip((5, 60, [8, 8, 8, 8])))["status"] == "beat"
+            easy = plan(hip((5, 60, [8, 8, 8, 8]), rir=3))
+            assert easy["status"] == "up" and easy["target"] > 60, easy
+            assert plan(hip((5, 60, [8, 8, 8, 8]), rir=1))["status"] == "beat"
+            flat = [(d, 60, [7, 7, 7, 7]) for d in (15, 10, 5)]
+            assert plan(hip(*flat))["status"] == "deload"
+            assert "Push closer" in plan(hip(*flat, rir=3))["title"], "Easy sets are not a plateau"
+
+            # Pain: lighter even after a top score, and the coach never returns to the painful weight by itself.
+            hurt = plan(hip((5, 60, [10, 10, 10, 10]), pain=True))
+            assert hurt["status"] == "deload" and hurt["target"] < 60 and "hurt" in hurt["coach"], hurt
+            later = hip((10, 60, [8, 8, 8, 8]), pain=True) + hip((5, 55, [9, 9, 9, 9]))
+            assert plan(later, 55)["target"] == 55
+
+            # Time off: over three weeks away from the gym starts lighter. Travel mode never changes the coach.
+            old = hip((30, 60, [10, 10, 10, 10]))
+            assert plan(old)["target"] < 60
+            page = open_with(saved(old, {"hip": 60}, travel={"day": "a", "done": [{"day": "a", "at": NOW - 5 * DAY, "min": 30}]}))
+            assert page.evaluate("fake.snap.workouts.A.items[0].target") < 60
+            page = open_with(saved(old, {"hip": 60}))
+            click(page, "start-session")
+            expect(page.locator(".modal")).to_contain_text("Start lighter today")
+
+            # Goals start from the plan, are confirmed once and survive a reload. Weights and history are untouched.
+            data = saved(hip((5, 60, [9, 8, 8, 8])), {"hip": 60})
+            page = open_with(data)
+            expect(page.locator("#goalprompt")).to_contain_text("glutes and side delts")
+            shot(page, "1-goal-question")
+            click(page, "goals", extra='[data-v="yes"]')
+            page.reload()
+            expect(page.locator("#goalprompt")).to_have_count(0)
+            assert state(page)["weights"] == {"hip": 60} and len(state(page)["history"]) == 1
+
+            # The real plan covers both goals, but hamstrings and abs fall short.
+            click(page, "nav", extra='[data-view="history"]')
+            expect(page.locator("#gaps .fix")).to_have_count(2)
+            expect(page.locator("#gaps")).to_contain_text("Hamstrings: 3 sets a week")
+            expect(page.locator("#gaps")).to_contain_text("Abs: 2 sets a week")
+            page.locator("#goals").scroll_into_view_if_needed()
+            shot(page, "2-goals")
+            page.locator("#gaps").evaluate("e => e.scrollIntoView()")
+            shot(page, "3-plan-gaps")
+
+            # An added set reaches the workout, the totals and the widget's snapshot, and can be removed.
+            click(page, "sets", extra='[data-slot="C:rdl"]')
+            assert state(page)["plan"]["extra"] == {"C:rdl": 1}
+            rdl = page.evaluate("fake.snap.workouts.C.items[0]")
+            assert rdl["sets"] == 4 and len(rdl["done"]) == 4 and len(rdl["targets"]) == 4, rdl
+            page.reload()
+            assert page.evaluate("fake.snap.workouts.C.items[0].sets") == 4
+            click(page, "nav", extra='[data-view="history"]')
+            click(page, "sets", extra='[data-by="-1"]')
+            assert page.evaluate("fake.snap.workouts.C.items[0].sets") == 3
+
+            # Goals change what the plan is measured against, three at most.
+            click(page, "focus-muscle", extra='[data-m="chest"]')
+            expect(page.locator("#gaps .fix").first).to_contain_text("Chest: 7 sets a week")
+            click(page, "focus-muscle", extra='[data-m="back"]')
+            assert state(page)["plan"]["focus"] == ["glutes", "delts", "chest"]
+            click(page, "days", extra='[data-d="2"]')
+            expect(page.locator("#gaps")).to_contain_text("Glutes: 8.5 sets a week")
+
+            # The effort question comes after the last set only, and is optional.
+            page = open_with(saved([], {"hip": 60}))
+            click(page, "start-session")
+            for i in range(4):
+                expect(page.locator(".feel")).to_have_count(0)
+                click(page, "reps", "hip", f'[data-i="{i}"][data-reps="8"]')
+            expect(page.locator(".feel")).to_have_count(1)
+            expect(page.locator(".feel")).to_contain_text("Hip thrust, last set")
+            page.wait_for_timeout(2100)
+            shot(page, "4-effort")
+            click(page, "feel", extra='[data-v="3"]')
+            expect(page.locator(".feel")).to_have_count(0)
+            sets = state(page)["draft"]["entries"]["hip"]
+            assert sets["3"]["rir"] == 3 and "rir" not in sets["0"]
+            click(page, "focus", "hip")
+            click(page, "set", "hip", '[data-i="1"]')
+            page.locator("#setpain").check()
+            page.locator("#setform button[type=submit]").click()
+            assert state(page)["draft"]["entries"]["hip"]["1"]["pain"] is True
+            assert state(page)["draft"]["entries"]["hip"]["1"]["reps"] == 8
+
+            # Goals travel in a backup, are kept when an older backup has none, and odd values are cleaned.
+            def restore(page, backup):
+                click(page, "nav", extra='[data-view="settings"]')
+                click(page, "import")
+                page.locator("#restoretext").fill(json.dumps(backup))
+                click(page, "restore-text")
+            page = open_with(saved([], {}, plan={"focus": ["back"], "days": 3, "extra": {}, "set": True}))
+            restore(page, saved([], {"hip": 40}))
+            assert state(page)["plan"]["focus"] == ["back"]
+            restore(page, saved([], {}, plan={"focus": ["<b>", "__proto__", "abs"], "days": 99, "extra": {"C:rdl": 40, "Z:x": 1}}))
+            assert state(page)["plan"] == {"focus": ["abs"], "days": 4, "extra": {"C:rdl": 2}, "set": False}
+
+            page = open_with(data, "dark")
+            page.evaluate("fakeDark = true")
+            page.reload()
+            click(page, "goals", extra='[data-v="change"]')
+            expect(page.locator("#goals")).to_be_in_viewport()
+            shot(page, "5-goals-dark")
+            assert not errors, errors
+            browser.close()
+        print("PASS: goals, weekly sets, added sets, effort, pain, long breaks and backups.")
+    finally:
+        server.shutdown()
+
+
+if __name__ == "__main__":
+    main()

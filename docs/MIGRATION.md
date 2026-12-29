@@ -6,6 +6,6 @@ The signing key for the old app (`app.pocketlift.legacy`) was not recovered, so 
 2. New app: Settings → Restore → paste → Restore.
 3. Check your weights and history before removing the old app.
 
-The backup format, storage key (`pocketlift-data-v1`), schema (`pocketlift-1`) and WebView origin are unchanged. Added fields are all optional: `draft.rest`, `body` (weigh-ins), `bodyGoal` and `theme`. Restoring a backup without `body` keeps the weigh-ins already on the phone. Data the app cannot read is kept under `pocketlift-damaged-v1` instead of being overwritten.
+The backup format, storage key (`pocketlift-data-v1`), schema (`pocketlift-1`) and WebView origin are unchanged. Added fields are all optional: `draft.rest`, `body` (weigh-ins), `bodyGoal`, `theme`, `plan` (goal muscles, workouts a week, added sets), and `rir` and `pain` on a logged set. `rir` is the fewest reps left: 0, 1 (meaning 1–2) or 3 (3 or more). Restoring a backup without `body` keeps the weigh-ins already on the phone, and one without `plan` keeps the goals. Data the app cannot read is kept under `pocketlift-damaged-v1` instead of being overwritten.
 
 The web app remains the only owner of the workout log. The widget and floating panel read a snapshot of it and queue sets. The web app records each queued set, saves, and only then removes it from the queue.
