@@ -14,7 +14,7 @@ New since the original:
 - **Travel mode**: the owner's band-only hotel week (arrival pump plus A–D) with a guided timer, beeps, a screen that stays on, and a photo session.
 - **Progress view** with each exercise's best sets and trend.
 - **Rest timer** that also buzzes with the phone locked, aware of supersets, and two-tap set and rep logging.
-- **Home-screen widget** (Android) with a picture, sets and weight for every exercise.
+- **Home-screen widget** (Android) with a picture, sets and weight for every exercise, or a thin one-row strip with the same plan.
 - **Floating panel** (Android) to log sets and see the rest timer above other apps. Needs Android's "display over other apps" permission.
 
 - `web/index.html` — editable main application.

@@ -63,6 +63,14 @@ public class PlanTest {
         // An event for another day cannot leak into a running workout.
         Plan.apply(snap, Plan.set("A", Plan.items(snap, "A").getJSONObject(0), 0, 5, 50, 1000));
         eq(0, Plan.done(Plan.items(snap, "A").getJSONObject(0)));
+        eq("4×6–10", Plan.plan(Plan.items(snap, "A").getJSONObject(0)));
+        for (char day : Plan.DAYS.toCharArray()) {
+            JSONArray all = Plan.items(snap, String.valueOf(day));
+            for (int i = 0; i < all.length(); i++) {
+                String plan = Plan.plan(all.getJSONObject(i));
+                if (!plan.matches("\\d×\\d+(–\\d+)?")) throw new AssertionError("does not fit the thin widget: " + plan);
+            }
+        }
         eq("62.5", Plan.kg(62.5));
         eq("60", Plan.kg(60));
         System.out.println("PASS: widget and floating panel rules on a real web snapshot.");
