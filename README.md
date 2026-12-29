@@ -12,7 +12,7 @@ New since the original:
 - **Balanced plan.** Workouts A–D cover the whole body in three or four sessions a week, each about 35 minutes with plate changes. "Short on time" takes a set off each exercise.
 - **Plates.** Bar and dumbbell weights are plates only, and each card shows what goes on each side from the sizes you own.
 - **Goals.** Pick up to three muscles to put first and how often you train. Progress shows weekly sets per muscle, finds gaps in the plan and adds a set in one tap, which the widget and floating panel follow. After the last set of an exercise the coach asks how much was left, or whether it hurt, and plans from the answer. Rules and sources: [docs/COACH.md](docs/COACH.md).
-- **Body tab** for weight and optional waist. A smoothed trend filters daily swings, and the summary compares your weekly pace with your lifts. It cannot measure body fat directly.
+- **Body tab** for weight and optional waist. A smoothed trend filters daily swings, and the summary compares your weekly pace with your lifts. Old weigh-ins can be pasted in as a list. It cannot measure body fat directly.
 - **Light and dark themes**, one-tap set logging and a thumb-reach action bar.
 - **Travel mode**: the owner's band-only hotel week (arrival pump plus A–D) with a guided timer, beeps, a screen that stays on, and a photo session.
 - **Progress view** with each exercise's best sets and trend.

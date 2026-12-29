@@ -268,6 +268,47 @@ def main():
             restore(page, saved([], {"hip": 40}, plates=["<b>", 5, 999]))
             assert state(page)["plates"] == [5]
 
+            # A pasted list of weigh-ins is added without touching workouts, weights or other weigh-ins. Synthetic numbers.
+            keep = saved(hip((5, 60, [9, 8, 8, 8])), {"hip": 60}, body=[{"date": "2020-03-03", "kg": 70, "waist": 80}])
+            page = open_with(keep)
+            click(page, "nav", extra='[data-view="body"]')
+            def paste(text):
+                click(page, "body-paste")
+                page.locator("#pastelist").fill(text)
+                page.locator("#bodypaste button[type=submit]").click()
+            paste("3 Mar 2020 - 71.5kg\n31 Feb 2020 70kg")
+            assert state(page)["body"] == keep["body"], "One bad line adds nothing"
+            click(page, "close")
+            shown = time.localtime(time.time() - 40 * 86400)
+            ahead = time.localtime(time.time() + 40 * 86400)
+            paste(f"3 Mar 2020 - 71.5kg\n\n10 Mar Tues 2020 69kg\n2020-04-01 81cm 69,4 kg\n{shown.tm_mday} {time.strftime('%b', shown)} Tues - 79cm 68.25kg\n{ahead.tm_mday} {time.strftime('%B', ahead)} 77kg".replace("Mar Tues 2020", "Mar 2020 Tues"))
+            got = {x["date"]: (x["kg"], x.get("waist")) for x in state(page)["body"]}
+            assert got["2020-03-03"] == (71.5, 80) and got["2020-03-10"] == (69, None) and got["2020-04-01"] == (69.4, 81), got
+            assert got[time.strftime("%Y-%m-%d", shown)] == (68.3, 79) and len(got) == 5, got
+            assert f"{ahead.tm_year - 1}-{time.strftime('%m-%d', ahead)}" in got, got
+            assert state(page)["history"] == keep["history"] and state(page)["weights"] == {"hip": 60}
+            click(page, "body-paste")
+            shot(page, "11-paste")
+
+            # An "add" text fills gaps only, and suggested weights stay marked until they are used.
+            keep = saved(hip((5, 60, [9, 8, 8, 8])), {"hip": 60}, body=[{"date": "2020-03-03", "kg": 70}])
+            page = open_with(keep)
+            extra = {"pocketlift": "add", "weights": {"hip": 20, "flat": 15, "__proto__x": 3}, "suggest": {"crunch": 24, "hip": 5},
+                     "body": [{"date": "2020-03-03", "kg": 99}, {"date": "2020-03-10", "kg": 69, "waist": 81}, {"date": "bad", "kg": 1}], "bodyGoal": 65}
+            restore(page, extra)
+            now = state(page)
+            assert now["weights"] == {"hip": 60, "flat": 15, "crunch": 24} and now["guess"] == ["crunch"], now
+            assert now["body"] == [{"date": "2020-03-03", "kg": 70}, {"date": "2020-03-10", "kg": 69, "waist": 81}] and now["bodyGoal"] == 65
+            assert now["history"] == keep["history"]
+            expect(page.locator("#ex-A2")).to_contain_text("try 24 kg")
+            click(page, "focus", "crunch")
+            expect(page.locator("#ex-A2")).to_contain_text("A suggested start, not from your lifts")
+            shot(page, "12-suggested")
+            click(page, "add", "crunch")
+            assert state(page)["guess"] == [] and state(page)["weights"]["crunch"] == 30
+            restore(page, extra)
+            assert state(page)["weights"]["crunch"] == 30, "Pasting twice changes nothing"
+
             page = open_with(data, "dark")
             page.evaluate("fakeDark = true")
             page.reload()
