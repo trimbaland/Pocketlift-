@@ -13,6 +13,8 @@ A watch cannot open an APK file, so an installer app on the phone sends it over 
 7. Turn both debugging switches off again to save battery.
 8. Open PocketLift on the phone, then once on the watch. Allow notifications there.
 
+If the watch app closes at once or says it is the phone file, the wrong APK was installed: phone and watch files share one id. Choose **Custom APK** and the Watch file, whose version must be the same as the phone file's or newer.
+
 Updates use the same steps and keep the data.
 
 ## How the two sides agree
@@ -27,4 +29,4 @@ The link is Google Play services' Data Layer between paired devices. Neither app
 
 ## Not covered by automated tests
 
-The Bluetooth link itself, the wrist buzz and the always-on screen need a real watch.
+The Bluetooth link itself, the wrist buzz and the always-on screen need a real watch. The app has been opened and used by hand on an emulated Wear OS 5 watch.

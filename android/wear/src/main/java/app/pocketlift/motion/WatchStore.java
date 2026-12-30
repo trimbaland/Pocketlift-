@@ -131,8 +131,13 @@ final class WatchStore {
         Context app = context.getApplicationContext();
         MAIN.post(() -> {
             JSONObject view = view(app);
-            WatchAlarm.follow(app, view);
-            Ongoing.show(app, view);
+            try {
+                WatchAlarm.follow(app, view);
+                Ongoing.show(app, view);
+            } catch (RuntimeException error) {
+                // A refused alarm or notification must not take the workout down.
+                Log.w("PocketLift", "No alert", error);
+            }
             if (screen != null) screen.run();
         });
     }

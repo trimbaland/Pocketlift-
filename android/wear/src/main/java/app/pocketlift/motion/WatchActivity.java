@@ -15,6 +15,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -55,22 +56,28 @@ public class WatchActivity extends ComponentActivity {
     private Ring ring;
     private float turned;
 
-    private final AmbientLifecycleObserver observer = AmbientLifecycleObserverKt.AmbientLifecycleObserver(this, new AmbientLifecycleObserver.AmbientLifecycleCallback() {
+    private final AmbientLifecycleObserver.AmbientLifecycleCallback dimmed = new AmbientLifecycleObserver.AmbientLifecycleCallback() {
         @Override public void onEnterAmbient(AmbientLifecycleObserver.AmbientDetails details) { ambient = true; render(); }
         @Override public void onExitAmbient() { ambient = false; render(); }
         @Override public void onUpdateAmbient() { render(); }
-    });
+    };
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        CrashNote.watch(this);
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         root.setFocusableInTouchMode(true);
         setContentView(root);
         WindowMetrics window = getWindowManager().getCurrentWindowMetrics();
         unit = Math.min(window.getBounds().width(), window.getBounds().height()) / 200f;
-        getLifecycle().addObserver(observer);
+        try {
+            getLifecycle().addObserver(AmbientLifecycleObserverKt.AmbientLifecycleObserver(this, dimmed));
+        } catch (RuntimeException | LinkageError error) {
+            // The always-on screen is a bonus. Without it the workout still runs.
+            Log.w("PocketLift", "No always-on screen", error);
+        }
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
         }
@@ -154,6 +161,14 @@ public class WatchActivity extends ComponentActivity {
         repsView = null;
         ring = null;
         root.removeAllViews();
+        String crash = CrashNote.read(this);
+        if (crash != null) {
+            wrap("PocketLift closed by itself. Please send Claude a photo of this.", 100, 36, 130, 44, 11).setTextColor(Color.WHITE);
+            TextView why = wrap(crash, 100, 100, 176, 84, 9);
+            why.setMaxLines(9);
+            button("Continue", null, 100, 164, 100, 34, 14, TEAL, INK, () -> { CrashNote.clear(this); render(); });
+            return;
+        }
         JSONObject view = WatchStore.view(this);
         if (view == null) {
             text("PocketLift", 100, 62, 160, 22, 17, Color.WHITE, true);

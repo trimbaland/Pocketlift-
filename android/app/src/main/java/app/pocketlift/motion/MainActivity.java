@@ -7,11 +7,13 @@ import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -44,6 +46,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_WATCH)) {
+            // A watch has no web view, so the phone file would close at once and look broken.
+            TextView wrong = new TextView(this);
+            wrong.setText("This is the phone file. Install the PocketLift file with Watch in its name.");
+            wrong.setTextColor(0xFFFFFFFF);
+            wrong.setBackgroundColor(0xFF000000);
+            wrong.setGravity(Gravity.CENTER);
+            int pad = Math.round(32 * getResources().getDisplayMetrics().density);
+            wrong.setPadding(pad, pad, pad, pad);
+            setContentView(wrong);
+            return;
+        }
         webView = new WebView(this);
         bars(night());
         webView.getSettings().setJavaScriptEnabled(true);
@@ -162,7 +176,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (live == this) live = null;
         ready = false;
-        webView.destroy();
+        if (webView != null) webView.destroy();
         super.onDestroy();
     }
 
