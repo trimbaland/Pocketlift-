@@ -23,6 +23,18 @@ def click(page, action, key=None, extra=""):
     page.locator(selector + extra).first.click()
 
 
+def log_set(page, key, reps=None):
+    """Log the set the dock offers for this exercise, the way a thumb would."""
+    button = page.locator(f'#dock [data-action="log"][data-key="{key}"]')
+    if not button.count():
+        click(page, "focus", key)
+    number = page.locator('#dock [data-action="set-other"]')
+    while reps is not None and (shown := int(number.inner_text().split()[0])) != reps:
+        page.locator(f'#dock [data-action="reps-by"][data-by="{1 if reps > shown else -1}"]').click()
+    page.wait_for_timeout(650)  # quick second taps are ignored on purpose
+    button.click()
+
+
 def state(page):
     return page.evaluate("(key) => JSON.parse(localStorage.getItem(key))", KEY)
 
@@ -69,7 +81,15 @@ def main():
             click(page, "day", extra='[data-day="A"]')
             click(page, "start-session")
             click(page, "focus", "lateral")
-            click(page, "reps", "lateral", '[data-reps="12"]')
+            # Everything needed to log a set is on screen and uncovered, without scrolling.
+            for name in ("log", "reps-by", "add", "subtract"):
+                assert page.evaluate("""name => [...document.querySelectorAll(`#dock [data-action="${name}"]`)].every(el => {
+                    const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+                    return r.width >= 44 && r.height >= 44 && el.contains(hit); })""", name), name
+            log_set(page, "lateral", 12)
+            # An accidental double tap must not log a second set.
+            page.locator('#dock [data-action="log"]').click()
+            assert sum(len(v) for v in state(page)["draft"]["entries"].values()) == 1
             assert state(page)["draft"]["entries"]["lateral"]["0"]["done"]
             page.reload()
             assert state(page)["draft"]["entries"]["lateral"]["0"]["done"]

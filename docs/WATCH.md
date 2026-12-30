@@ -1,0 +1,30 @@
+# Watch app
+
+## Install on a Galaxy Watch
+
+A watch cannot open an APK file, so an installer app on the phone sends it over Wi-Fi. Update the phone app first, then:
+
+1. On the phone, install **Wear Installer 2** from Google Play and download `PocketLift-Watch.apk`.
+2. On the watch, open Settings > About watch > Software information and tap **Software version** until it says developer mode is on.
+3. In Settings > Developer options, turn on **ADB debugging** and then **Wireless debugging**. Phone and watch must be on the same Wi-Fi.
+4. In Wear Installer 2, enter the IP address the watch shows. Choose **Pair with watch**. On the watch, tap **Pair new device**, then type its code and pairing port into the phone.
+5. Enter the other port, shown on the main Wireless debugging screen, after the IP address.
+6. Choose **Custom APK**, pick `PocketLift-Watch.apk` and install it.
+7. Turn both debugging switches off again to save battery.
+8. Open PocketLift on the phone, then once on the watch. Allow notifications there.
+
+Updates use the same steps and keep the data.
+
+## How the two sides agree
+
+- The phone's web app owns the log. Its snapshot (all four workouts, targets and sets done) goes to the watch as one data item, `/state`.
+- The watch never edits the snapshot. It queues events (start, set, undo, rest, feel, finish), shows them on top of the snapshot at once, and offers the queue as `/events`.
+- Every watch install has its own id and numbers its events. The phone saves the last number with the events, in one write, and returns it in `/state`. The watch drops only what is confirmed, so a set is never lost or counted twice.
+- Each event names its session. A set that arrives after the workout was finished on the phone joins that record. One from a different workout gets its own record. The same letter started on both sides while apart becomes one workout.
+- With the phone out of range the watch works from its last snapshot. New coach targets appear once the phone app has been opened again.
+
+The link is Google Play services' Data Layer between paired devices. Neither app has internet permission. Both need the same application id and signing key.
+
+## Not covered by automated tests
+
+The Bluetooth link itself, the wrist buzz and the always-on screen need a real watch.

@@ -9,7 +9,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright, expect
-from smoke_web import KEY, ROOT, QuietHandler, click, state
+from smoke_web import KEY, ROOT, QuietHandler, click, log_set, state
 
 RECENT = int(time.time() * 1000) - 5 * 86400000  # recent, so the coach does not see a long break
 FAKE_NATIVE = """
@@ -135,11 +135,11 @@ def main():
             click(page, "start-session")
             assert page.locator(".modal").count() == 0
             click(page, "set", "hip", '[data-i="0"]')
-            click(page, "reps", "hip", '[data-reps="10"]')
+            log_set(page, "hip", 10)
             expect(page.locator(".coach")).to_have_count(0)
             page = open_with(saved(log((60, [9, 9, 9, 9])), {"hip": 60}))
             click(page, "start-session")
-            click(page, "reps", "hip", '[data-reps="13"]')
+            log_set(page, "hip", 13)
             expect(page.locator(".coach.up")).to_contain_text("Too light")
             click(page, "use-target", "hip")
             assert state(page)["weights"]["hip"] == 65
@@ -148,8 +148,8 @@ def main():
             page = open_with(saved(hip([9, 8, 8, 7]), {"hip": 60}))
             click(page, "start-session")
             for i, reps in enumerate([9, 8, 8, 8]):
-                assert page.locator(".repgrid .target").inner_text() == str(reps)
-                click(page, "reps", "hip", f'[data-i="{i}"][data-reps="{reps}"]')
+                assert page.locator('#dock [data-action="set-other"]').inner_text().split()[0] == str(reps)
+                log_set(page, "hip", reps)
                 expect(page.locator(".restpill")).to_be_visible()
             expect(page.locator("#ex-A1")).to_have_class("cardex open  ")
             click(page, "rest-skip")
@@ -161,9 +161,9 @@ def main():
             # Supersets: no rest after the first half, rest after the second.
             page = open_with(saved([], {}, "B"))
             click(page, "start-session")
-            click(page, "reps", "incline", '[data-reps="8"]')
+            log_set(page, "incline", 8)
             expect(page.locator(".restpill")).to_have_count(0)
-            click(page, "reps", "pulldown", '[data-reps="8"]')
+            log_set(page, "pulldown", 8)
             expect(page.locator(".restpill")).to_be_visible()
 
             # Progress, deleting one session, saving a backup file, and a forgotten session.

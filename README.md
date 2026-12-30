@@ -18,11 +18,13 @@ New since the original:
 - **Progress view** with each exercise's best sets and trend.
 - **Rest timer** that also buzzes with the phone locked, aware of supersets, and two-tap set and rep logging.
 - **Home-screen widget** (Android) with a picture, sets and weight for every exercise, or a thin one-row strip with the same plan.
+- **Galaxy Watch app**: log sets, see the rest countdown, and finish a workout from the wrist, with the phone or without it. See [docs/WATCH.md](docs/WATCH.md).
 - **Floating panel** (Android) to log sets and see the rest timer above other apps. Needs Android's "display over other apps" permission.
 
 - `web/index.html` — editable main application.
 - `web/assets/` — original exercise pictures and movement loops as separate binary assets.
 - `android/app/src/main/` — reconstructed Android WebView wrapper and original icon.
+- `android/wear/` — the watch app. `android/shared/` — workout rules used by both.
 - `tools/` — deterministic offline bundler and Android build command.
 - `tests/` — recovery verification and synthetic-user browser smoke tests.
 
@@ -42,15 +44,15 @@ python3 tools/bundle.py web/index.html dist/PocketLift.html
 
 ## Build Android
 
-Install JDK 17 (or newer), Python 3, zip, and the Android SDK platform 35 and build-tools 35.0.0. Set `ANDROID_HOME` or `ANDROID_SDK_ROOT`, then:
+Install JDK 17 (or newer), Gradle 8.14, and the Android SDK platform 35 and build-tools 35.0.0. Set `ANDROID_HOME` or `ANDROID_SDK_ROOT`, then:
 
 ```sh
 bash tools/build-android.sh
 ```
 
-The result is `dist/PocketLift-unsigned.apk`. Custom SDK paths can be supplied via `ANDROID_JAR` and `ANDROID_BUILD_TOOLS`. For a standalone Eclipse Java compiler, set `ECJ_JAR` instead of using javac.
+The results are `dist/PocketLift-unsigned.apk` for the phone and `dist/PocketLift-Watch-unsigned.apk` for the watch.
 
-To sign it, also set `KEYSTORE` and `KEYSTORE_PASS`. The result is `dist/PocketLift.apk`. Always sign updates with the same key and never commit it.
+To sign it, also set `KEYSTORE` and `KEYSTORE_PASS`. The results are `dist/PocketLift.apk` and `dist/PocketLift-Watch.apk`. Sign both with the same key, or Android will not let them talk. Always sign updates with the same key and never commit it.
 
 If that key is lost, set `APP_ID` (such as `app.pocketlift.next`) and `APP_LABEL` to build a copy that installs beside the existing app. Move the data with Settings → Copy and Restore.
 
@@ -66,6 +68,7 @@ python3 tests/smoke_web.py
 python3 tests/coach_web.py build/snapshot.json   # create build/ first
 python3 tests/travel_web.py
 python3 tests/goals_web.py
+python3 tests/watch_web.py
 bash tools/test-android-logic.sh build/snapshot.json
 ```
 
