@@ -237,22 +237,37 @@ function restFor(d,i){const items=workouts[d.workout].items,open=j=>Object.value
  if(!items.some((_,j)=>open(j)))return 0;const sec=restOf(d.workout,items[i]),p=pairOf(items,i);return sec||p<0?sec:open(p)?0:restOf(d.workout,items[p]);}
 // ---- Android bridge: the widget and floating panel read this snapshot and queue sets for the app to record.
 const short={hip:'Hip thrust',bulgarian:'Split squat',goblet:'Goblet squat',lateral:'Lateral raise',crunch:'Cable crunch',incline:'Incline press',pulldown:'Pulldown',row:'Cable row',curl:'Curl',triceps:'Pushdown',rdl:'Romanian DL',lunge:'Lunge',flat:'Flat press',shoulder:'Shoulder press',kickback:'Kickback',overhead:'Overhead triceps',rear:'Rear shoulder fly',finish:'Raise finisher'};
-function snapshot(){const d=state.draft,out={v:1,active:d?d.workout:state.activeWorkout,running:!!d,restUntil:d?.rest?.until||0,workouts:{}};
- for(const [wk,w] of Object.entries(workouts))out.workouts[wk]={title:w.title,items:w.items.map((item,i)=>{const key=item[0],c=coach(key,wk,item);return {key,name:ex[key].name,short:short[key],sets:item[1],reps:item[2],rest:restOf(wk,item),pair:pairOf(w.items,i),step:step(key),weight:wght(key),target:c.weight,targets:c.reps,status:c.status,title:c.title,coach:c.text,done:Array.from({length:item[1]},(_,j)=>{const v=d?.workout===wk?d.entries?.[key]?.[j]:null;return v?.done?{reps:v.reps??null,weight:v.weight??null}:null;})};})};
+function snapshot(){const d=state.draft,out={v:1,active:d?d.workout:state.activeWorkout,running:!!d,sid:d?String(d.id):'',last:String(state.history[state.history.length-1]?.id??''),restUntil:d?.rest?.until||0,workouts:{}};
+ for(const [wk,w] of Object.entries(workouts))out.workouts[wk]={title:w.title,items:w.items.map((item,i)=>{const key=item[0],c=coach(key,wk,item);return {key,name:ex[key].name,short:short[key],sets:item[1],reps:item[2],rest:restOf(wk,item),pair:pairOf(w.items,i),step:step(key),unit:PAIR.has(key)?'kg each':'kg',weight:wght(key),target:c.weight,targets:c.reps,status:c.status,title:c.title,coach:c.text,done:Array.from({length:item[1]},(_,j)=>{const v=d?.workout===wk?d.entries?.[key]?.[j]:null;return v?.done?{reps:v.reps??null,weight:v.weight??null}:null;})};})};
  return out;}
 function pushNative(){if(native)try{native.push(JSON.stringify(snapshot()));}catch(e){}}
+// Which session an event belongs to. A watch can be out of range, so its sets may arrive after the workout was finished here,
+// or while another one is running. Those go straight to that session's record, never into the wrong workout.
+function sessionFor(e){const d=state.draft;
+ if(e.sid){const old=state.history.find(x=>String(x.id)===e.sid);if(old)return old;
+  if(d&&(String(d.id)===e.sid||d.workout===e.workout))return d;
+  if(d){if(e.type!=='set')return null;const late={id:e.sid,workout:e.workout,started:e.time,ended:e.time,entries:{}};state.history.push(late);return late;}}
+ if(d)return d.workout===e.workout?d:null;
+ if(e.type!=='set'&&e.type!=='start')return null;
+ state.activeWorkout=e.workout;return state.draft={id:e.sid||e.time.toString(36),workout:e.workout,started:e.time,entries:{}};}
 function applyEvent(e){
- if(e.type==='rest'){if(state.draft){if(e.restUntil>0)state.draft.rest={until:e.restUntil};else delete state.draft.rest;}return;}
- const item=workouts[e.workout]&&itemOf(e.workout,e.key);if(!item||!Number.isInteger(e.set)||e.set<0||e.set>=item[1])return;
- if(!state.draft){if(e.type!=='set')return;state.draft={id:e.time.toString(36),workout:e.workout,started:e.time,entries:{}};state.activeWorkout=e.workout;}
- const d=state.draft;if(d.workout!==e.workout)return;
+ if(e.type==='rest'){const d=state.draft;if(d&&(!e.sid||String(d.id)===e.sid)){if(e.restUntil>0)d.rest={until:e.restUntil};else delete d.rest;}return;}
+ if(!workouts[e.workout])return;
+ const item=itemOf(e.workout,e.key),set=Number.isInteger(e.set)&&e.set>=0&&!!item&&e.set<item[1];
+ if(e.type!=='start'&&e.type!=='finish'&&!set)return;
+ const d=sessionFor(e);if(!d||e.type==='start')return;
+ const live=d===state.draft;
+ if(e.type==='finish'){if(live){const rows=closeSession(d,e.time);if(rows.length&&!document.hidden)showReview(d.workout,rows);}return;}
  d.entries??={};d.entries[e.key]??={};
- if(e.type==='undo'){delete d.entries[e.key][e.set];delete d.rest;return;}
+ if(e.type==='undo'){delete d.entries[e.key][e.set];if(live)delete d.rest;return;}
+ if(e.type==='feel'){const s=d.entries[e.key][e.set];if(s?.done){if(e.answer==='pain')s.pain=true;else if(['0','1','3'].includes(e.answer))s.rir=Number(e.answer);}return;}
  if(e.type!=='set')return;
  const w=validWeight(e.weight)?Number(e.weight):null;
  d.entries[e.key][e.set]={done:true,reps:Number.isInteger(e.reps)?e.reps:null,weight:w,time:e.time};
- if(w!==null)setWorking(e.key,w);
- if(e.restUntil>0)d.rest={until:e.restUntil};else delete d.rest;
+ if(w!==null&&(live||e.time>=lastTrained()))setWorking(e.key,w);
+ if(live){if(e.restUntil>0)d.rest={until:e.restUntil};else delete d.rest;return;}
+ d.weightsAtEnd??={};if(w!==null)d.weightsAtEnd[e.key]=w;
+ d.ended=Math.max(d.ended||0,e.time);state.history.sort((x,y)=>(x.ended||0)-(y.ended||0));
 }
 function drainNative(){if(!native)return;let list=[];try{list=JSON.parse(native.events());}catch(e){return;}if(!list.length)return;for(const e of list)applyEvent(e);ask=null;focusKey=undefined;save();if(storageOK)native.ack(list[list.length-1].id);render({keepScroll:true});}
 window.PocketLift={sync(){drainNative();render({keepScroll:true});},
@@ -447,9 +462,10 @@ function recoveryHtml(){const items=[...new Set(Object.keys(ex).map(weightKey))]
 function settingsView(){let unique=[...new Set(Object.values(workouts).flatMap(w=>w.items.map(x=>x[0])))];
  return `${headHtml('Settings','Everything stays on this device.')}<div class="settings-card"><h3>Appearance</h3><div class="range">${[['auto','Automatic'],['light','Light'],['dark','Dark']].map(([v,t])=>`<button type="button" data-action="theme" data-theme="${v}" class="${state.theme===v?'active':''}" aria-pressed="${state.theme===v}">${t}</button>`).join('')}</div></div> ${recoveryHtml()}${damagedCopy()?'<div class="settings-card"><h3>Unreadable data set aside</h3><p>This is the original data the app could not read. Copy it somewhere safe before removing it.</p><div class="btnline"><button type="button" class="secondary" data-action="copy-damaged">Copy it</button><button type="button" class="secondary danger" data-action="drop-damaged">Remove</button></div></div>':''}<div class="settings-card"><h3>Back up your workouts</h3><p>Your backup holds workouts, weights, weigh-ins and travel sessions. Save one now and then, and before changing phones.</p><div class="btnline"><button type="button" class="secondary" data-action="share-backup">Save file</button><button type="button" class="secondary" data-action="export">Copy</button><button type="button" class="secondary" data-action="import">Restore</button></div></div>
  ${native?`<div class="settings-card"><h3>Widget and floating panel</h3><p>The widget shows every exercise in your workout. The thin widget fits the same plan in one slim strip. The floating panel lets you log sets while using other apps, and appears when you leave PocketLift mid-workout.</p><div class="btnline"><button type="button" class="secondary" data-action="pin-widget">Add widget</button><button type="button" class="secondary" data-action="pin-thin-widget">Add thin widget</button><button type="button" class="secondary" data-action="float-toggle">${native.floatOn()?'Turn off floating panel':'Turn on floating panel'}</button></div></div>`:`<div class="settings-card"><h3>Keep it one tap away on your Samsung</h3><p>If you install the hosted version to your home screen, open it, then open Recent apps, tap its icon and choose <b>Open in pop-up view</b>. Use the pop-up window's minimise control to turn it into a floating icon. You can also enable <b>Settings → Advanced features → Multi window → Swipe for pop-up view</b>.</p><div class="setting-note">In the Android version, PocketLift has its own launcher entry. Use Samsung Recent apps → PocketLift icon → Open in pop-up view, then minimise to a floating icon.</div></div>`}
+ ${native?.watch?`<div class="settings-card"><h3>Galaxy Watch</h3><p>${native.watch()?'Connected. Start a workout here and it opens on your watch, ready to log sets and time your rest.':'Install PocketLift on your watch to log sets and see your rest timer from your wrist. Open it there once to connect.'}</p></div>`:''}
  <div class="settings-card"><h3>Your plates</h3><p>Tap the sizes you own. The app then shows what to put on each side.</p><div class="chips">${PLATES.map(x=>`<button type="button" class="${state.plates.includes(x)?'active':''}" data-action="plate" data-p="${x}" aria-pressed="${state.plates.includes(x)}">${fmt(x)} kg</button>`).join('')}</div></div>
  <details class="settings-card" ${stepsOpen?'open':''} data-steps><summary>Weight increases</summary><p><strong>Barbells:</strong> count the plates on both sides, not the bar. A 2.5 kg increase means adding a 1.25 kg plate to each side. <strong>Dumbbells:</strong> count the plates on one dumbbell, not the bar. <strong>Cables:</strong> enter the weight shown on your machine. Your stack moves <strong>6 kg</strong> at a time.</p><div class="setting-note">This is the smallest change you can load. The coach adds as many steps as you’ve earned, up to about 10% for legs and hips and 5% for upper body. Weight changes are shared across workouts. For example, a heavier flat press in A automatically carries across to C.</div>${unique.map(key=>`<div class="settingsrow"><label for="step-${key}">${h(ex[key].name)}<br><small>${h(ex[key].type==='barbell'?'Plates on both sides':ex[key].type==='db'?'Plates on one dumbbell':'Cable stack')}</small></label><select id="step-${key}" data-action="step" data-key="${key}" aria-label="Progression increase for ${h(ex[key].name)}">${(ex[key].type==='cable'?[1.25,2.5,5,6,7,10]:[0.25,0.5,1,1.25,2,2.5,5,10]).map(n=>`<option value="${n}" ${step(key)===n?'selected':''}>+${fmt(n)} kg</option>`).join('')}</select></div>`).join('')}</details>
- <div class="settings-card"><h3>Data controls</h3><p>You can remove completed history while keeping all your currently saved exercise weights.</p><button class="secondary danger" data-action="clear-history">Delete workout history</button></div><p class="privacy">PocketLift 4.9 · no account, ads or trackers</p>`;
+ <div class="settings-card"><h3>Data controls</h3><p>You can remove completed history while keeping all your currently saved exercise weights.</p><button class="secondary danger" data-action="clear-history">Delete workout history</button></div><p class="privacy">PocketLift 5.0 · no account, ads or trackers</p>`;
 }
 function morph(a,b){const x=[...a.childNodes],y=[...b.childNodes];
  y.forEach((n,i)=>{const o=x[i];if(!o){a.appendChild(n);return;}if(o.nodeName!==n.nodeName||o.id!==n.id){a.replaceChild(n,o);return;}if(n.nodeType===3){if(o.data!==n.data)o.data=n.data;return;}if(n.nodeType!==1)return;
@@ -479,8 +495,13 @@ function offerStart(){const moves=state.draft?[]:todaysMoves(state.activeWorkout
 function startSession(){easy=null;feel=null;if(state.draft){if(state.draft.workout===state.activeWorkout)return;state.activeWorkout=state.draft.workout;save();return render();}state.draft={id:Date.now().toString(36),workout:state.activeWorkout,started:Date.now(),entries:{}};focusKey=undefined;ask=null;save();render();}
 function finishSession(){drainNative();const d=state.draft;if(!d)return;const done=countDone(d);const total=countTotal(d.workout);if(!done){if(!confirm('No sets recorded. Discard this session?'))return;state.draft=null;ask=null;focusKey=undefined;save();render();native?.finished();toast('Session discarded');return;}
  if(done<total&&!confirm(`${total-done} of ${total} sets are not logged. Finish anyway?`))return;
- const lastSet=Math.max(...Object.values(d.entries||{}).flatMap(x=>Object.values(x||{}).filter(v=>v?.done).map(v=>v.time||0))),ended=lastSet>0&&Date.now()-lastSet>7200000?lastSet:Date.now();const finished={...d,ended,weightsAtEnd:{}};delete finished.rest;if(state.plan.short)finished.short=true;const rows=review(d);for(const [key] of workouts[d.workout].items){const wt=wght(key);const hasSet=Object.values(d.entries?.[key]||{}).some(v=>v?.done);if(wt!==null&&hasSet)finished.weightsAtEnd[key]=wt;}
- state.history.push(finished);state.draft=null;ask=null;focusKey=undefined;state.activeWorkout='ABCD'[('ABCD'.indexOf(d.workout)+1)%4];save();render();toast(`Workout ${d.workout} saved`);if(rows.length)showReview(d.workout,rows);native?.finished();}
+ const lastSet=Math.max(...Object.values(d.entries||{}).flatMap(x=>Object.values(x||{}).filter(v=>v?.done).map(v=>v.time||0))),ended=lastSet>0&&Date.now()-lastSet>7200000?lastSet:Date.now(),rows=closeSession(d,ended);
+ save();render();toast(`Workout ${d.workout} saved`);if(rows.length)showReview(d.workout,rows);native?.finished();}
+// Moves the running session into history and returns its review. With nothing logged it is discarded.
+function closeSession(d,ended){state.draft=null;ask=null;focusKey=undefined;if(!countDone(d))return [];
+ const finished={...d,ended,weightsAtEnd:{}};delete finished.rest;if(state.plan.short)finished.short=true;const rows=review(d);
+ for(const [key] of workouts[d.workout].items){const wt=wght(key);const hasSet=Object.values(d.entries?.[key]||{}).some(v=>v?.done);if(wt!==null&&hasSet)finished.weightsAtEnd[key]=wt;}
+ state.history.push(finished);state.activeWorkout='ABCD'[('ABCD'.indexOf(d.workout)+1)%4];return rows;}
 function showReview(wk,rows){const better=rows.filter(x=>x.good).length,pbs=rows.filter(x=>x.pb).length;openModal(`<button class="xclose" data-action="close" aria-label="Close">×</button><h3>Workout ${wk} done</h3><p>${better?`You beat last time on ${better} of ${rows.length} exercise${rows.length===1?'':'s'}.`:'Logged. These numbers are what you beat next time.'}${pbs?` ${pbs} personal best${pbs===1?'':'s'}.`:''}</p>${rows.map(x=>{const c=coach(x.key,wk,x.item);return `<div class="review"><div>${h(ex[x.key].name)}<small>Next: ${h(c.title)}</small></div><b class="${x.good?'good':''}">${x.pb?'★ ':''}${h(x.result)}</b></div>`;}).join('')}<div class="modal-actions"><button class="actionprimary" type="button" data-action="close">Done</button></div>`);}
 function startRest(d,key){const at=workouts[d.workout].items.findIndex(x=>x[0]===key),sec=restFor(d,at);if(sec)d.rest={until:Date.now()+sec*1000,total:sec};else delete d.rest;}
 function tapSet(key,i){const d=running();if(!d)return;if(d.entries?.[key]?.[i]?.done)return showSetModal(key,i);ask={key,i};render({keepScroll:true});}

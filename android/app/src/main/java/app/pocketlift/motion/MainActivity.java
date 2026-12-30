@@ -146,6 +146,7 @@ public class MainActivity extends Activity {
         OverlayService.stop(this);
         sync();
         WorkoutWidget.refresh(this);
+        WatchLink.send(this);
     }
 
     @Override
@@ -282,6 +283,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void push(String json) { Store.push(MainActivity.this, json); }
         @JavascriptInterface public String events() { return Store.events(MainActivity.this).toString(); }
         @JavascriptInterface public void ack(double id) { Store.ack(MainActivity.this, (long) id); }
+        @JavascriptInterface public boolean watch() { return Store.watches(MainActivity.this).length() > 0; }
         @JavascriptInterface public boolean floating() { return OverlayService.showing(); }
         @JavascriptInterface public boolean floatOn() { return Store.floatOn(MainActivity.this) && Settings.canDrawOverlays(MainActivity.this); }
         @JavascriptInterface public void finished() { OverlayService.stop(MainActivity.this); }

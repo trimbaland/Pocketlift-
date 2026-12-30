@@ -1,0 +1,475 @@
+package app.pocketlift.motion;
+
+import android.Manifest;
+import android.app.NotificationManager;
+import android.content.pm.PackageManager;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.TextUtils;
+import android.text.format.DateFormat;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.InputDevice;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowMetrics;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import androidx.activity.ComponentActivity;
+import androidx.wear.ambient.AmbientLifecycleObserver;
+import androidx.wear.ambient.AmbientLifecycleObserverKt;
+import java.util.Date;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** The workout on the wrist: one screen per moment (set, rest, finish), laid out on a 200-unit circle so it fits every watch size. */
+public class WatchActivity extends ComponentActivity {
+    private static final int TEAL = 0xFF3AD6B4, PANEL = 0xFF1D333E, MUTED = 0xFF9DB5C0, INK = 0xFF06171C;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private FrameLayout root;
+    private float unit;
+    private boolean ambient, list, sure;
+    private String day, sid;
+    private int index, shownSet = -1, reps = -1;
+    private double weight = -1;
+    private int[] counts;
+    /** The last set logged here, for undo and for "how many more could you do?". */
+    private int lastItem = -1, lastSet = -1;
+    private boolean ask;
+    private long ringFor, ringTotal;
+    private TextView clock, repsView;
+    private Ring ring;
+    private float turned;
+
+    private final AmbientLifecycleObserver observer = AmbientLifecycleObserverKt.AmbientLifecycleObserver(this, new AmbientLifecycleObserver.AmbientLifecycleCallback() {
+        @Override public void onEnterAmbient(AmbientLifecycleObserver.AmbientDetails details) { ambient = true; render(); }
+        @Override public void onExitAmbient() { ambient = false; render(); }
+        @Override public void onUpdateAmbient() { render(); }
+    });
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        root.setFocusableInTouchMode(true);
+        setContentView(root);
+        WindowMetrics window = getWindowManager().getCurrentWindowMetrics();
+        unit = Math.min(window.getBounds().width(), window.getBounds().height()) / 200f;
+        getLifecycle().addObserver(observer);
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        Ongoing.show(this, WatchStore.view(this));
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        WatchStore.screen = this::render;
+        getSystemService(NotificationManager.class).cancel(2);
+        WatchStore.refresh(this);
+        render();
+    }
+
+    @Override
+    protected void onStop() {
+        WatchStore.screen = null;
+        handler.removeCallbacksAndMessages(null);
+        super.onStop();
+    }
+
+    // ---- state
+
+    /** Follows the workout, whichever device the last set was logged on. */
+    private void follow(JSONObject view, JSONArray items) {
+        int[] now = new int[items.length()];
+        for (int i = 0; i < now.length; i++) now[i] = Plan.done(items.optJSONObject(i));
+        String active = view.optString("active"), session = view.optString("sid");
+        if (counts == null || counts.length != now.length || !active.equals(day) || !session.equals(sid)) {
+            select(Math.max(0, Plan.firstOpen(items)));
+            lastItem = -1;
+            ask = false;
+            list = false;
+            sure = false;
+        } else {
+            for (int i = 0; i < now.length; i++) {
+                if (now[i] == counts[i]) continue;
+                int next = now[i] > counts[i] ? Plan.next(items, i) : i;
+                select(next < 0 ? i : next);
+                list = false;
+                sure = false;
+                break;
+            }
+        }
+        day = active;
+        sid = session;
+        counts = now;
+    }
+
+    private void select(int to) {
+        index = to;
+        shownSet = -1;
+        reps = -1;
+        weight = -1;
+    }
+
+    private void send(JSONObject event) { WatchStore.add(this, event); }
+
+    private interface Build { JSONObject event() throws JSONException; }
+
+    private void act(Build build) {
+        try {
+            send(build.event());
+        } catch (JSONException error) {
+            throw new IllegalStateException(error);
+        }
+    }
+
+    // ---- screens
+
+    private void render() {
+        if (root == null) return;
+        handler.removeCallbacks(tick);
+        clock = null;
+        repsView = null;
+        ring = null;
+        root.removeAllViews();
+        JSONObject view = WatchStore.view(this);
+        if (view == null) {
+            text("PocketLift", 100, 62, 160, 22, 17, Color.WHITE, true);
+            wrap("Open PocketLift on your phone once to send your workouts here.", 100, 108, 150, 62, 13);
+            return;
+        }
+        if (!view.optBoolean("running")) {
+            counts = null;
+            if (ambient) dim("Workout " + shownDay(view), "", "");
+            else idle(view);
+            return;
+        }
+        JSONArray items = Plan.items(view, view.optString("active"));
+        follow(view, items);
+        JSONObject item = items.optJSONObject(index);
+        if (item == null) return;
+        long until = view.optLong("restUntil");
+        boolean resting = until > System.currentTimeMillis();
+        int set = Plan.openSet(item);
+        if (set != shownSet) {
+            shownSet = set;
+            reps = Plan.targetReps(item, Math.max(0, set));
+            weight = Plan.startWeight(item);
+        }
+        if (ambient) {
+            dim(item.optString("short"), set < 0 ? "Done" : "Set " + (set + 1) + " of " + item.optInt("sets") + "\n" + goal(item, set),
+                resting ? "Rest until " + DateFormat.getTimeFormat(this).format(new Date(until)) : "");
+            // The rest can end while the screen is dimmed.
+            if (resting) handler.postDelayed(tick, until - System.currentTimeMillis() + 50);
+            return;
+        }
+        if (list) exercises(items);
+        else if (ask && lastItem >= 0) effort(items.optJSONObject(lastItem));
+        else if (resting) rest(item, set, until);
+        else if (Plan.firstOpen(items) < 0) finish(items);
+        else if (set < 0) exercises(items);
+        else log(item, set);
+        if (resting) tick.run();
+    }
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            JSONObject view = WatchStore.view(WatchActivity.this);
+            long left = view == null ? 0 : view.optLong("restUntil") - System.currentTimeMillis();
+            if (left <= 0) {
+                render();
+                return;
+            }
+            if (clock != null) clock.setText(time(left));
+            if (ring != null) ring.set(ringTotal > 0 ? left / (float) ringTotal : 0);
+            if (!ambient) handler.postDelayed(this, 250);
+        }
+    };
+
+    private static String time(long left) {
+        long seconds = (left + 999) / 1000;
+        return seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60;
+    }
+
+    private static String goal(JSONObject item, int set) {
+        double kilos = Plan.startWeight(item);
+        return (kilos > 0 ? Plan.kg(kilos) + " kg × " : "") + Plan.targetReps(item, set) + (kilos > 0 ? "" : " reps");
+    }
+
+    private String picked;
+
+    private String shownDay(JSONObject view) { return Plan.day(view, picked); }
+
+    private void idle(JSONObject view) {
+        final String shown = shownDay(view);
+        JSONObject workout = Plan.workout(view, shown);
+        text("Workout " + shown, 100, 48, 110, 26, 20, Color.WHITE, true);
+        wrap(workout == null ? "" : workout.optString("title"), 100, 82, 112, 36, 13);
+        button("‹", "Previous workout", 24, 84, 36, 44, 24, PANEL, Color.WHITE, () -> { picked = Plan.shift(shown, -1); render(); });
+        button("›", "Next workout", 176, 84, 36, 44, 24, PANEL, Color.WHITE, () -> { picked = Plan.shift(shown, 1); render(); });
+        button("Start", null, 100, 132, 112, 44, 18, TEAL, INK, () -> {
+            picked = null;
+            long now = System.currentTimeMillis();
+            act(() -> Plan.start(shown, "w" + Long.toString(now, 36), now));
+        });
+        if (WatchStore.waiting(this) > 0) text("Will sync to phone", 100, 170, 100, 16, 11, MUTED, false);
+    }
+
+    private void log(final JSONObject item, final int set) {
+        text(item.optString("short") + " ›", 100, 25, 118, 20, 15, Color.WHITE, true).setOnClickListener(v -> { list = true; render(); });
+        text("Set " + (set + 1) + " of " + item.optInt("sets"), 100, 42, 130, 15, 12, MUTED, false);
+        final double step = item.optDouble("step", 2.5);
+        stepper(weight > 0 ? Plan.kg(weight) : "–", item.optString("unit", "kg"), 73, "weight",
+            () -> { weight = Math.max(0, Math.round((weight - step) * 100) / 100.0); render(); },
+            () -> { weight = Math.min(1000, Math.round((weight + step) * 100) / 100.0); render(); });
+        repsView = stepper(String.valueOf(reps), "reps", 118, "reps", () -> turn(-1), () -> turn(1));
+        button("Log set", null, 100, 164, 104, 40, 17, TEAL, INK, () -> {
+            final long now = System.currentTimeMillis();
+            lastItem = index;
+            lastSet = set;
+            ask = Plan.done(item) + 1 >= item.optInt("sets");
+            act(() -> Plan.set(day, item, set, reps, weight, now));
+        });
+    }
+
+    private void turn(int by) {
+        reps = Math.max(0, Math.min(100, reps + by));
+        if (repsView != null) repsView.setText(String.valueOf(reps));
+    }
+
+    /** The bezel or crown changes the reps. */
+    @Override
+    public boolean onGenericMotionEvent(MotionEvent event) {
+        if (repsView == null || event.getAction() != MotionEvent.ACTION_SCROLL || !event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)) {
+            return super.onGenericMotionEvent(event);
+        }
+        turned -= event.getAxisValue(MotionEvent.AXIS_SCROLL);
+        int whole = (int) turned;
+        if (whole != 0) {
+            turned -= whole;
+            turn(whole);
+            root.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        }
+        return true;
+    }
+
+    private void rest(JSONObject item, int set, long until) {
+        long left = until - System.currentTimeMillis();
+        if (until != ringFor) {
+            ringFor = until;
+            ringTotal = Math.max(left, 1000);
+        }
+        ring = new Ring();
+        root.addView(ring, new FrameLayout.LayoutParams(-1, -1));
+        text("Rest", 100, 30, 80, 16, 13, MUTED, false);
+        clock = text(time(left), 100, 62, 130, 48, 42, Color.WHITE, true);
+        text(set < 0 ? "Last one done" : item.optString("short"), 100, 97, 160, 19, 15, Color.WHITE, true);
+        if (set >= 0) text("Set " + (set + 1) + "/" + item.optInt("sets") + " · " + goal(item, set), 100, 114, 160, 17, 13, TEAL, false);
+        button("+15 s", "Add 15 seconds of rest", 65, 143, 62, 34, 14, PANEL, Color.WHITE, () -> act(() -> Plan.restEvent(until + 15000)));
+        button("Skip", "Skip rest", 135, 143, 62, 34, 14, TEAL, INK, () -> act(() -> Plan.restEvent(0)));
+        if (lastItem >= 0) button("Undo", "Undo last set", 100, 176, 60, 24, 12, 0, MUTED, this::undo);
+    }
+
+    private void undo() {
+        final JSONObject view = WatchStore.view(this);
+        if (view == null || lastItem < 0) return;
+        final int item = lastItem, set = lastSet;
+        lastItem = -1;
+        ask = false;
+        act(() -> Plan.undo(day, Plan.items(view, day).getJSONObject(item), set, System.currentTimeMillis()));
+    }
+
+    /** The coach plans the next session from this, exactly as it does on the phone. */
+    private void effort(final JSONObject item) {
+        wrap("How many more could you do?", 100, 42, 124, 36, 14).setTextColor(Color.WHITE);
+        String[] label = {"None", "1–2", "3 or more", "It hurt"}, answer = {"0", "1", "3", "pain"};
+        for (int i = 0; i < 4; i++) {
+            final String value = answer[i];
+            button(label[i], null, i % 2 == 0 ? 57 : 143, i < 2 ? 86 : 130, 80, 38, 14, PANEL, Color.WHITE, () -> {
+                ask = false;
+                act(() -> Plan.feel(day, item, lastSet, value, System.currentTimeMillis()));
+            });
+        }
+        button("Undo", "Undo last set", 100, 169, 64, 28, 12, 0, MUTED, this::undo);
+    }
+
+    private void finish(JSONArray items) {
+        int left = 0;
+        for (int i = 0; i < items.length(); i++) left += items.optJSONObject(i).optInt("sets") - Plan.done(items.optJSONObject(i));
+        text(left == 0 ? "All sets done" : left + (left == 1 ? " set left" : " sets left"), 100, 56, 150, 26, 19, Color.WHITE, true);
+        button("Finish", "Finish workout", 100, 98, 120, 44, 18, TEAL, INK, () -> {
+            list = false;
+            sure = false;
+            act(() -> Plan.finish(day, System.currentTimeMillis()));
+        });
+        final boolean all = left == 0;
+        button(all ? "Exercises" : "Keep going", null, 100, 146, 100, 36, 14, PANEL, Color.WHITE, () -> {
+            list = all;
+            sure = false;
+            render();
+        });
+    }
+
+    private void exercises(JSONArray items) {
+        if (sure) {
+            finish(items);
+            return;
+        }
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setPadding(px(20), px(34), px(20), px(48));
+        for (int i = 0; i < items.length(); i++) {
+            final int at = i;
+            JSONObject item = items.optJSONObject(i);
+            boolean open = Plan.openSet(item) >= 0;
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(px(6), 0, px(12), 0);
+            row.setBackground(fill(at == index ? 0xFF2B4A58 : PANEL, 20));
+            ImageView image = new ImageView(this);
+            image.setImageResource(getResources().getIdentifier("ex_" + item.optString("key"), "drawable", getPackageName()));
+            image.setClipToOutline(true);
+            image.setBackground(fill(Color.WHITE, 14));
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            row.addView(image, new LinearLayout.LayoutParams(px(28), px(28)));
+            TextView name = label(item.optString("short"), 14, Color.WHITE, true);
+            name.setPadding(px(7), 0, px(4), 0);
+            row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(label(open ? Plan.done(item) + "/" + item.optInt("sets") : "✓", 13, open ? MUTED : TEAL, true));
+            if (open) row.setOnClickListener(v -> { select(at); list = false; render(); });
+            LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, px(38));
+            place.bottomMargin = px(5);
+            column.addView(row, place);
+        }
+        TextView end = label("Finish workout", 14, INK, true);
+        end.setGravity(Gravity.CENTER);
+        end.setBackground(fill(TEAL, 20));
+        end.setOnClickListener(v -> { list = true; sure = true; render(); });
+        column.addView(end, new LinearLayout.LayoutParams(-1, px(40)));
+        scroll.addView(column);
+        scroll.setVerticalScrollBarEnabled(false);
+        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        scroll.setFocusableInTouchMode(true);
+        scroll.requestFocus();
+    }
+
+    /** Always-on screen: thin text on black, nothing that needs updating every second. */
+    private void dim(String title, String body, String foot) {
+        text(DateFormat.getTimeFormat(this).format(new Date()), 100, 40, 120, 26, 20, 0xFFBBBBBB, false);
+        text(title, 100, 78, 160, 24, 17, 0xFFBBBBBB, false);
+        wrap(body, 100, 112, 160, 42, 15);
+        text(foot, 100, 152, 130, 20, 14, 0xFFBBBBBB, false);
+    }
+
+    // ---- small view helpers, in units of 1/200 of the screen
+
+    private int px(float value) { return Math.round(value * unit); }
+
+    private void place(View view, float x, float y, float w, float h) {
+        FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(px(w), px(h));
+        at.leftMargin = px(x - w / 2);
+        at.topMargin = px(y - h / 2);
+        root.addView(view, at);
+    }
+
+    private TextView label(String value, float size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * unit);
+        view.setTextColor(color);
+        view.setIncludeFontPadding(false);
+        view.setSingleLine(true);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        view.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
+        return view;
+    }
+
+    private TextView text(String value, float x, float y, float w, float h, float size, int color, boolean bold) {
+        TextView view = label(value, size, color, bold);
+        view.setGravity(Gravity.CENTER);
+        place(view, x, y, w, h);
+        return view;
+    }
+
+    private TextView wrap(String value, float x, float y, float w, float h, float size) {
+        TextView view = text(value, x, y, w, h, size, MUTED, false);
+        view.setSingleLine(false);
+        view.setMaxLines(4);
+        return view;
+    }
+
+    private GradientDrawable fill(int color, float radius) {
+        GradientDrawable out = new GradientDrawable();
+        out.setColor(color);
+        out.setCornerRadius(px(radius));
+        return out;
+    }
+
+    private void button(String value, String description, float x, float y, float w, float h, float size, int color, int ink, Runnable click) {
+        TextView view = text(value, x, y, w, h, size, ink, true);
+        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), fill(color, h / 2), fill(Color.WHITE, h / 2)));
+        if (description != null) view.setContentDescription(description);
+        view.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+            click.run();
+        });
+    }
+
+    private TextView stepper(String value, String unitName, float y, String what, Runnable down, Runnable up) {
+        button("−", "Less " + what, 34, y, 42, 40, 24, PANEL, Color.WHITE, down);
+        button("+", "More " + what, 166, y, 42, 40, 24, PANEL, Color.WHITE, up);
+        TextView number = text(value, 100, y - 5, 86, 28, 26, Color.WHITE, true);
+        text(unitName, 100, y + 14, 80, 13, 11, MUTED, false);
+        return number;
+    }
+
+    /** Rest left, as an arc around the edge. */
+    private final class Ring extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float part;
+
+        Ring() {
+            super(WatchActivity.this);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(px(6));
+        }
+
+        void set(float value) {
+            part = Math.max(0, Math.min(1, value));
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float edge = px(6);
+            paint.setColor(PANEL);
+            canvas.drawArc(edge, edge, getWidth() - edge, getHeight() - edge, 0, 360, false, paint);
+            paint.setColor(TEAL);
+            canvas.drawArc(edge, edge, getWidth() - edge, getHeight() - edge, -90, 360 * part, false, paint);
+        }
+    }
+}

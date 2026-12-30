@@ -29,10 +29,11 @@ class BundleTests(unittest.TestCase):
     def test_native_identity(self):
         manifest = (ROOT / "android/app/src/main/AndroidManifest.xml").read_text()
         wrapper = (ROOT / "android/app/src/main/java/app/pocketlift/motion/MainActivity.java").read_text()
-        self.assertIn('package="app.pocketlift"', manifest)
-        self.assertIn('android:minSdkVersion="26"', manifest)
+        self.assertIn("?: 'app.pocketlift'", (ROOT / "android/build.gradle").read_text())  # the installed app's id
+        self.assertIn("minSdk 26", (ROOT / "android/app/build.gradle").read_text())
         self.assertIn("https://app.pocketlift.local/", wrapper)
         self.assertNotIn("android.permission.INTERNET", manifest)
+        self.assertNotIn("android.permission.INTERNET", (ROOT / "android/wear/src/main/AndroidManifest.xml").read_text())
 
 
 if __name__ == "__main__":

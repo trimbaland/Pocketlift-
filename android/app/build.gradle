@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+
+// Private builds only: carry the owner's backup. Never commit that file or share the resulting APK.
+def seed = System.getenv('SEED_JSON')
+tasks.register('seedAssets', Sync) {
+    if (seed) from(seed) { rename { 'seed.json' } }
+    into layout.buildDirectory.dir('seed')
+}
+preBuild.dependsOn 'seedAssets'
+
+android {
+    namespace 'app.pocketlift'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    defaultConfig {
+        applicationId rootProject.ext.appId
+        minSdk 26
+        targetSdk 28
+        versionCode rootProject.ext.code
+        versionName rootProject.ext.version
+        manifestPlaceholders = [label: rootProject.ext.appLabel]
+    }
+    sourceSets.main {
+        java.srcDir '../shared'
+        assets.srcDirs = ['../../web', layout.buildDirectory.dir('seed')]
+    }
+    compileOptions { sourceCompatibility 17; targetCompatibility 17 }
+    // Installed directly rather than through Google Play, so its target rule does not apply.
+    lint { disable 'ExpiredTargetSdkVersion' }
+}
+
+dependencies {
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+    implementation 'androidx.wear:wear-remote-interactions:1.1.0'
+}

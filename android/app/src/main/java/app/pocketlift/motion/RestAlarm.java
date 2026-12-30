@@ -58,7 +58,9 @@ public class RestAlarm extends BroadcastReceiver {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
             notes.notify(NOTE, new Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle("Rest over").setContentText("Time for your next set").setCategory(Notification.CATEGORY_ALARM)
-                .setVisibility(Notification.VISIBILITY_PUBLIC).setContentIntent(open).setAutoCancel(true).setTimeoutAfter(60000).build());
+                .setVisibility(Notification.VISIBILITY_PUBLIC).setContentIntent(open).setAutoCancel(true).setTimeoutAfter(60000)
+                // The watch app gives its own buzz, so do not mirror this one to it.
+                .setLocalOnly(Store.watches(context).length() > 0).build());
         } else {
             Vibrator vibrator = context.getSystemService(Vibrator.class);
             // Alarm usage: Android drops ordinary vibration from an app that is not on screen.

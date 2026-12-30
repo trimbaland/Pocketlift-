@@ -1,0 +1,9 @@
+plugins { id 'com.android.application' version '8.13.2' apply false }
+
+// Phone and watch must share the same id and signing key, or Android will not let them talk.
+ext {
+    appId = System.getenv('APP_ID') ?: 'app.pocketlift'
+    appLabel = System.getenv('APP_LABEL') ?: 'PocketLift'
+    code = 17
+    version = '5.0'
+}
