@@ -364,6 +364,15 @@ public class WatchActivity extends ComponentActivity {
             place.bottomMargin = px(5);
             column.addView(row, place);
         }
+        if (lastItem >= 0) {
+            TextView undo = label("Undo last set", 14, Color.WHITE, true);
+            undo.setGravity(Gravity.CENTER);
+            undo.setBackground(fill(PANEL, 20));
+            undo.setOnClickListener(v -> undo());
+            LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, px(38));
+            place.bottomMargin = px(5);
+            column.addView(undo, place);
+        }
         TextView end = label("Finish workout", 14, INK, true);
         end.setGravity(Gravity.CENTER);
         end.setBackground(fill(TEAL, 20));
