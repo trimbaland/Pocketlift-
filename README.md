@@ -17,7 +17,7 @@ New since the original:
 - **Travel mode**: the owner's band-only hotel week (arrival pump plus A–D) with a guided timer, beeps, a screen that stays on, and a photo session.
 - **Progress view** with each exercise's best sets and trend.
 - **Rest timer** that also buzzes with the phone locked, aware of supersets, and two-tap set and rep logging.
-- **Home-screen widget** (Android) with a picture, sets and weight for every exercise.
+- **Home-screen widget** (Android) with a picture, sets and weight for every exercise, or a thin one-row strip with the same plan.
 - **Floating panel** (Android) to log sets and see the rest timer above other apps. Needs Android's "display over other apps" permission.
 
 - `web/index.html` — editable main application.
@@ -51,6 +51,8 @@ bash tools/build-android.sh
 The result is `dist/PocketLift-unsigned.apk`. Custom SDK paths can be supplied via `ANDROID_JAR` and `ANDROID_BUILD_TOOLS`. For a standalone Eclipse Java compiler, set `ECJ_JAR` instead of using javac.
 
 To sign it, also set `KEYSTORE` and `KEYSTORE_PASS`. The result is `dist/PocketLift.apk`. Always sign updates with the same key and never commit it.
+
+If that key is lost, set `APP_ID` (such as `app.pocketlift.next`) and `APP_LABEL` to build a copy that installs beside the existing app. Move the data with Settings → Copy and Restore.
 
 **Moving from the old app:** see [docs/MIGRATION.md](docs/MIGRATION.md).
 

@@ -315,10 +315,13 @@ public class MainActivity extends Activity {
             });
         }
 
-        @JavascriptInterface public boolean pinWidget() {
+        @JavascriptInterface public boolean pinWidget() { return pin(WorkoutWidget.class); }
+        @JavascriptInterface public boolean pinThinWidget() { return pin(ThinWidget.class); }
+
+        private boolean pin(Class<?> widget) {
             AppWidgetManager manager = getSystemService(AppWidgetManager.class);
             return manager != null && manager.isRequestPinAppWidgetSupported()
-                && manager.requestPinAppWidget(new ComponentName(MainActivity.this, WorkoutWidget.class), null, null);
+                && manager.requestPinAppWidget(new ComponentName(MainActivity.this, widget), null, null);
         }
 
         private void requestOverlay() {

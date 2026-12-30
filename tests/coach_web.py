@@ -16,7 +16,7 @@ FAKE_NATIVE = """
 window.fake = {snap: null, queue: %s, acked: 0};
 window.PocketNative = {push: s => fake.snap = JSON.parse(s), events: () => JSON.stringify(fake.queue),
   ack: id => { fake.acked = id; fake.queue = fake.queue.filter(e => e.id > id); }, floating: () => false,
-  floatOn: () => false, dark: () => !!window.fakeDark, bars: d => { fake.bars = d; }, setFloat() {}, showPanel() { fake.shown = true; }, pinWidget: () => true, finished() {}};
+  floatOn: () => false, dark: () => !!window.fakeDark, bars: d => { fake.bars = d; }, setFloat() {}, showPanel() { fake.shown = true; }, pinWidget: () => { fake.pinned = 'full'; return true; }, pinThinWidget: () => { fake.pinned = 'thin'; return true; }, finished() {}};
 """
 
 
@@ -266,6 +266,9 @@ def main():
             page.evaluate("PocketLift.open('A', 4)")
             assert page.evaluate("PocketLift.back()") is False
             click(page, "nav", extra='[data-view="settings"]')
+            for action, kind in (("pin-widget", "full"), ("pin-thin-widget", "thin")):
+                click(page, action)
+                assert page.evaluate("fake.pinned") == kind
             assert page.evaluate("PocketLift.back()") is True
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Horizontal overflow"
 
