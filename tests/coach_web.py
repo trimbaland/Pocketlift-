@@ -244,6 +244,16 @@ def main():
             page.reload()
             assert "hip" not in state(page)["weights"], "A carried backup must only be used once"
 
+            # An empty app takes a carried backup whole, settings included.
+            whole = {**saved(hip([8, 8, 8, 8]), {"hip": 60, "rear": 6}, "C"), "plates": [10, 2.5], "guess": ["rear"], "bodyGoal": 70,
+                     "plan": {"v": 2, "focus": ["back"], "days": 3, "short": True, "extra": {}, "set": True}, "savedAt": "2026-02-02"}
+            page = browser.new_context().new_page()
+            page.add_init_script(FAKE_NATIVE % "[]" + "window.PocketNative.bundled = () => " + json.dumps(json.dumps(whole)) + ";")
+            page.goto(url)
+            data = state(page)
+            for field in ("history", "weights", "plates", "guess", "bodyGoal", "plan", "activeWorkout"):
+                assert data[field] == whole[field], (field, data[field])
+
             # Unreadable data is set aside, never overwritten.
             page = open_with('{"schema":"pocketlift-1","history":[{"broken')
             expect(page.locator(".notice")).to_contain_text("set aside")
