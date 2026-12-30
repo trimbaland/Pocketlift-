@@ -11,7 +11,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright, expect
 from coach_web import FAKE_NATIVE, saved, session
-from smoke_web import KEY, ROOT, QuietHandler, click, state
+from smoke_web import KEY, ROOT, QuietHandler, click, log_set, state
 
 DAY = 86400000
 NOW = int(time.time() * 1000)
@@ -129,7 +129,7 @@ def main():
             click(page, "start-session")
             for i in range(4):
                 expect(page.locator(".feel")).to_have_count(0)
-                click(page, "reps", "hip", f'[data-i="{i}"][data-reps="8"]')
+                log_set(page, "hip", 8)
             expect(page.locator(".feel")).to_have_count(1)
             expect(page.locator(".feel")).to_contain_text("Hip thrust, last set")
             page.wait_for_timeout(2100)
@@ -219,7 +219,7 @@ def main():
             shot(page, "8-short")
             click(page, "start-session")
             for i in range(3):
-                click(page, "reps", "hip", f'[data-i="{i}"][data-reps="10"]')
+                log_set(page, "hip", 10)
             click(page, "rest-skip")
             click(page, "finish-session")
             click(page, "close")
@@ -233,7 +233,7 @@ def main():
             page = open_with(saved([], {"hip": 60}))
             click(page, "start-session")
             for i in range(4):
-                click(page, "reps", "hip", f'[data-i="{i}"][data-reps="8"]')
+                log_set(page, "hip", 8)
             click(page, "short", extra='[data-v="1"]')
             assert page.evaluate("fake.snap.workouts.A.items.map(x=>x.sets)") == [4, 2, 2, 2, 2]
 
