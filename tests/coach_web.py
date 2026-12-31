@@ -255,6 +255,17 @@ def main():
             for field in ("history", "weights", "plates", "guess", "bodyGoal", "plan", "activeWorkout"):
                 assert data[field] == whole[field], (field, data[field])
 
+            # An app that only has the older part gets the missing session and weigh-in, and keeps its own version of the rest.
+            old, new = session("A", "hip", 60, [8, 8], 1767000000000), session("B", "row", 72, [8, 8], 1767200000000)
+            mine = saved([old], {"hip": 62.5}, "B", body=[{"date": "2026-01-01", "kg": 80}])
+            carried = saved([{**old, "entries": {}}, new], {"hip": 60, "row": 72}, "C", body=[{"date": "2026-01-01", "kg": 99}, {"date": "2026-01-08", "kg": 79}])
+            page = open_with(mine, [])
+            page.add_init_script("window.PocketNative.bundled = () => " + json.dumps(json.dumps(carried)) + ";")
+            page.reload()
+            data = state(page)
+            assert data["history"] == [old, new] and [x["kg"] for x in data["body"]] == [80, 79], data
+            assert data["weights"] == {"hip": 62.5, "row": 72} and data["activeWorkout"] == "C", data
+
             # Unreadable data is set aside, never overwritten.
             page = open_with('{"schema":"pocketlift-1","history":[{"broken')
             expect(page.locator(".notice")).to_contain_text("set aside")
