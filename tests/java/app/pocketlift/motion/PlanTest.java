@@ -60,6 +60,27 @@ public class PlanTest {
         eq(91000L, log(snap, "B", 1, 1000).getLong("restUntil"));
         eq(0, Plan.next(items, 1));
 
+        // The watch finishes an exercise before the next, and rests after every set but the very last.
+        snap = new JSONObject(raw);
+        items = Plan.items(snap, "B");
+        int[] order = new int[items.length()];
+        int at = 0, seen = 0, total = 0;
+        for (int i = 0; i < items.length(); i++) total += items.getJSONObject(i).getInt("sets");
+        for (int n = 1; n <= total; n++) {
+            int rest = Plan.straightRest(items, at);
+            eq(n < total, rest >= 60);
+            order[at]++;
+            log(snap, "B", at, 1000);
+            int next = Plan.straightNext(items, at);
+            eq(order[at] < items.getJSONObject(at).getInt("sets") ? at : n < total ? ++seen : -1, next);
+            at = next;
+        }
+        snap = new JSONObject(raw);
+        items = Plan.items(snap, "B");
+        eq(items.getJSONObject(1).getInt("rest"), Plan.straightRest(items, 0));
+        log(snap, "B", 0, 1000);
+        log(snap, "B", 1, 1000);
+
         // An event for another day cannot leak into a running workout.
         Plan.apply(snap, Plan.set("A", Plan.items(snap, "A").getJSONObject(0), 0, 5, 50, 1000));
         eq(0, Plan.done(Plan.items(snap, "A").getJSONObject(0)));

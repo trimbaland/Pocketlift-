@@ -14,8 +14,10 @@ android {
     }
     sourceSets.main {
         java.srcDir '../shared'
+        assets.srcDirs = ['../../web/assets'] // The phone's movement loops.
         res.srcDirs = ['../app/src/main/res'] // Same icon and exercise pictures as the phone.
     }
+    androidResources { ignoreAssetsPattern '!poster-*:!travel-*' }
     compileOptions { sourceCompatibility 17; targetCompatibility 17 }
 }
 

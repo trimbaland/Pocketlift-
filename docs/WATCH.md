@@ -17,6 +17,12 @@ If the watch app closes at once or says it is the phone file, the wrong APK was 
 
 Updates use the same steps and keep the data.
 
+## Logging a workout
+
+- Each exercise opens on its moving picture, with the weight and reps below it. Tap the picture to enlarge it, or the weight and reps to change them. The bezel changes the reps.
+- A logged set always starts a rest. The same exercise comes back until all its sets are done; only then does the next one follow. The rest screen names what is next.
+- The phone alternates paired exercises instead. The watch ignores the pairing, and an exercise whose own rest is 0 because of it uses its partner's rest. A set logged on the phone still moves the watch the way the phone moves.
+
 ## How the two sides agree
 
 - The phone's web app owns the log. Its snapshot (all four workouts, targets and sets done) goes to the watch as one data item, `/state`.
