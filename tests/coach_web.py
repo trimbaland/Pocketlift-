@@ -1,4 +1,5 @@
 """Behaviour tests for the coach, rest timer, damaged data and Android bridge, using synthetic data only."""
+import re
 import json
 import os
 import sys
@@ -151,7 +152,7 @@ def main():
                 assert page.locator('#dock [data-action="set-other"]').inner_text().split()[0] == str(reps)
                 log_set(page, "hip", reps)
                 expect(page.locator(".restpill")).to_be_visible()
-            expect(page.locator("#ex-A1")).to_have_class("cardex open  ")
+            expect(page.locator("#ex-A1")).to_have_class(re.compile(r"\bopen\b"))
             click(page, "rest-skip")
             expect(page.locator(".restpill")).to_have_count(0)
             click(page, "finish-session")

@@ -67,6 +67,21 @@ def main():
             data = send(page, logged("A", "hip", 1, NOW + 500, "p1", weight=62.5))
             assert data["draft"] is None and len(data["history"]) == 1 and len(data["history"][0]["entries"]["hip"]) == 2, data
 
+            # Pairs are named, and the phone follows the watch to the partner and back.
+            page = open_with(saved([], {}), [ev("start", "B", NOW, "p3")])
+            what = page.locator(".logdock .what")
+            expect(page.locator(".pair")).to_have_count(3)
+            expect(what).to_contain_text("Then switch: Pulldown")
+            send(page, logged("B", "incline", 0, NOW, "p3"))
+            expect(what).to_contain_text("Switch now, no rest")
+            expect(what).to_contain_text("Then rest 1:30")
+            expect(page.locator('[data-action="log"]')).to_have_attribute("data-key", "pulldown")
+            page.locator('[data-action="log"]').click()
+            expect(page.locator(".toast")).to_contain_text("Next: Incline press")
+            expect(page.locator(".restpill")).to_be_visible()
+            expect(what).not_to_contain_text("Switch now")
+            expect(what).to_contain_text("Then switch: Pulldown")
+
             # A whole workout done without the phone.
             page = open_with(saved([], {}), [ev("start", "B", NOW - 9000, "w1"), logged("B", "incline", 0, NOW - 8000, "w1"), ev("finish", "B", NOW - 1000, "w1")])
             data = state(page)
