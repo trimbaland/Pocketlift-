@@ -76,25 +76,25 @@ final class Plan {
         return openSet(partner) >= 0 ? 0 : partner.optInt("rest");
     }
 
-    /** On the watch an exercise is finished before the next one starts, also when the phone alternates it with a partner. */
-    static int straightNext(JSONArray items, int i) {
-        for (int step = 0; step < items.length(); step++) {
-            int at = (i + step) % items.length();
-            if (openSet(items.optJSONObject(at)) >= 0) return at;
-        }
-        return -1;
+    /** The exercise this one alternates with, while both have sets left. Otherwise -1. */
+    static int partner(JSONArray items, int i) {
+        int pair = items.optJSONObject(i).optInt("pair", -1);
+        return pair >= 0 && pair < items.length() && openSet(items.optJSONObject(i)) >= 0 && openSet(items.optJSONObject(pair)) >= 0 ? pair : -1;
     }
 
-    /** Seconds to rest after logging a set of exercise i that way: every set but the workout's last one has a rest. */
-    static int straightRest(JSONArray items, int i) {
-        int left = 0;
-        for (int at = 0; at < items.length(); at++) left += items.optJSONObject(at).optInt("sets") - done(items.optJSONObject(at));
-        if (left <= 1) return 0;
-        JSONObject item = items.optJSONObject(i);
-        JSONObject partner = items.optJSONObject(item.optInt("pair", -1));
-        int own = item.optInt("rest");
-        if (own <= 0 && partner != null) own = partner.optInt("rest");
-        return own > 0 ? own : 60;
+    /** What follows the next set of exercise i, before it is logged: {exercise or -1, seconds of rest}. */
+    static int[] after(JSONArray items, int i) {
+        int set = openSet(items.optJSONObject(i));
+        if (set < 0) return new int[] {next(items, i), 0};
+        JSONArray sets = items.optJSONObject(i).optJSONArray("done");
+        try {
+            sets.put(set, true);
+            int[] out = {next(items, i), rest(items, i)};
+            sets.put(set, JSONObject.NULL);
+            return out;
+        } catch (JSONException error) {
+            throw new IllegalStateException(error);
+        }
     }
 
     /** What to do, such as 4×6–10. */

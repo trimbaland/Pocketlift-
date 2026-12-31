@@ -20,8 +20,8 @@ Updates use the same steps and keep the data.
 ## Logging a workout
 
 - Each exercise opens on its moving picture, with the weight and reps below it. Tap the picture to enlarge it, or the weight and reps to change them. The bezel changes the reps.
-- A logged set always starts a rest. The same exercise comes back until all its sets are done; only then does the next one follow. The rest screen names what is next.
-- The phone alternates paired exercises instead. The watch ignores the pairing, and an exercise whose own rest is 0 because of it uses its partner's rest. A set logged on the phone still moves the watch the way the phone moves.
+- Unpaired exercises stay on screen, with a rest after each set, until all their sets are done.
+- Paired exercises alternate, as on the phone. Before a pair starts, the watch shows both pictures and the order. The line above the exercise name says what follows the set: "Then switch" (amber, no rest) or "Then rest" (teal). After the first half an amber "Switch now, no rest" screen shows the partner for six seconds. After the second half the rest countdown shows both pictures again.
 
 ## How the two sides agree
 

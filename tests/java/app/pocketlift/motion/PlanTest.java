@@ -60,24 +60,25 @@ public class PlanTest {
         eq(91000L, log(snap, "B", 1, 1000).getLong("restUntil"));
         eq(0, Plan.next(items, 1));
 
-        // The watch finishes an exercise before the next, and rests after every set but the very last.
+        // What the watch announces before a set is what then happens, for every set of every workout.
         snap = new JSONObject(raw);
-        items = Plan.items(snap, "B");
-        int[] order = new int[items.length()];
-        int at = 0, seen = 0, total = 0;
-        for (int i = 0; i < items.length(); i++) total += items.getJSONObject(i).getInt("sets");
-        for (int n = 1; n <= total; n++) {
-            int rest = Plan.straightRest(items, at);
-            eq(n < total, rest >= 60);
-            order[at]++;
-            log(snap, "B", at, 1000);
-            int next = Plan.straightNext(items, at);
-            eq(order[at] < items.getJSONObject(at).getInt("sets") ? at : n < total ? ++seen : -1, next);
-            at = next;
+        for (char day : Plan.DAYS.toCharArray()) {
+            JSONObject own = new JSONObject(raw).put("active", String.valueOf(day));
+            JSONArray all = Plan.items(own, String.valueOf(day));
+            for (int at = 0; at >= 0; ) {
+                int pair = all.getJSONObject(at).getInt("pair"), partner = Plan.partner(all, at);
+                int[] after = Plan.after(all, at);
+                long until = log(own, String.valueOf(day), at, 1000).getLong("restUntil");
+                eq(until == 0 ? 0 : (int) ((until - 1000) / 1000), after[1]);
+                eq(Plan.next(all, at), after[0]);
+                eq(pair, pair < 0 ? -1 : partner < 0 ? pair : partner);
+                // No rest only ever means "switch to the partner" or "workout done".
+                if (after[1] == 0 && after[0] >= 0) eq(pair, after[0]);
+                at = after[0];
+            }
+            eq(-1, Plan.firstOpen(all));
         }
-        snap = new JSONObject(raw);
         items = Plan.items(snap, "B");
-        eq(items.getJSONObject(1).getInt("rest"), Plan.straightRest(items, 0));
         log(snap, "B", 0, 1000);
         log(snap, "B", 1, 1000);
 

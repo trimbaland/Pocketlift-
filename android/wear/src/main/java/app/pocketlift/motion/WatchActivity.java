@@ -43,14 +43,21 @@ import org.json.JSONObject;
 
 /** The workout on the wrist: one screen per moment (set, rest, finish), laid out on a 200-unit circle so it fits every watch size. */
 public class WatchActivity extends ComponentActivity {
-    private static final int TEAL = 0xFF3AD6B4, PANEL = 0xFF1D333E, MUTED = 0xFF9DB5C0, INK = 0xFF06171C;
+    private static final int TEAL = 0xFF3AD6B4, PANEL = 0xFF1D333E, MUTED = 0xFF9DB5C0, INK = 0xFF06171C, AMBER = 0xFFFFB84D;
+    /** How long "Switch now" stays up between the two halves of a pair. */
+    private static final long SWITCH = 6000;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private FrameLayout root;
     private float unit;
     private boolean ambient, list, sure;
-    /** The set being logged comes from this watch; the weight and reps screen is open; the picture fills the screen. */
-    private boolean here, adjust, large;
+    /** The weight and reps screen is open; the picture fills the screen. */
+    private boolean adjust, large;
+    /** The first set of a pair was just logged: go straight to its partner. The time is when that message goes away, 0 until it is shown. */
+    private boolean switching;
+    private long switchEnd;
+    /** The last pair whose introduction was seen, by its first exercise. */
+    private int introduced = -1;
     /** True on the screens where the bezel changes the reps. */
     private boolean logging;
     private String day, sid;
@@ -127,18 +134,19 @@ public class WatchActivity extends ComponentActivity {
             ask = false;
             list = false;
             sure = false;
+            introduced = -1;
         } else {
             for (int i = 0; i < now.length; i++) {
                 if (now[i] == counts[i]) continue;
-                // A set logged on the phone moves on as the phone does. One logged here stays with its exercise.
-                int next = now[i] < counts[i] ? i : here ? Plan.straightNext(items, i) : Plan.next(items, i);
+                int next = now[i] < counts[i] ? i : Plan.next(items, i);
                 select(next < 0 ? i : next);
+                switching = now[i] > counts[i] && next >= 0 && next == items.optJSONObject(i).optInt("pair", -1)
+                    && view.optLong("restUntil") <= System.currentTimeMillis();
                 list = false;
                 sure = false;
                 break;
             }
         }
-        here = false;
         day = active;
         sid = session;
         counts = now;
@@ -146,6 +154,8 @@ public class WatchActivity extends ComponentActivity {
 
     private void select(int to) {
         index = to;
+        switching = false;
+        switchEnd = 0;
         adjust = false;
         large = false;
         shownSet = -1;
@@ -170,6 +180,7 @@ public class WatchActivity extends ComponentActivity {
     private void render() {
         if (root == null) return;
         handler.removeCallbacks(tick);
+        handler.removeCallbacks(switched);
         clock = null;
         repsView = null;
         logging = false;
@@ -209,7 +220,7 @@ public class WatchActivity extends ComponentActivity {
         }
         if (ambient) {
             dim(item.optString("short"), set < 0 ? "Done" : "Set " + (set + 1) + " of " + item.optInt("sets") + "\n" + goal(item, set),
-                resting ? "Rest until " + DateFormat.getTimeFormat(this).format(new Date(until)) : "");
+                resting ? "Rest until " + DateFormat.getTimeFormat(this).format(new Date(until)) : switching ? "Switch now, no rest" : "");
             // The rest can end while the screen is dimmed.
             if (resting) handler.postDelayed(tick, until - System.currentTimeMillis() + 50);
             return;
@@ -217,13 +228,15 @@ public class WatchActivity extends ComponentActivity {
         if (list) exercises(items);
         else if (large) enlarged(item);
         else if (ask && lastItem >= 0) effort(items.optJSONObject(lastItem));
-        else if (resting) rest(item, set, until);
+        else if (resting) rest(items, item, set, until);
         else if (Plan.firstOpen(items) < 0) finish(items);
         else if (set < 0) exercises(items);
+        else if (switching) switchNow(item, set);
+        else if (fresh(items) && introduced != first(items)) pair(items);
         else {
             logging = true;
             if (adjust) adjust(item, set);
-            else current(item, set);
+            else current(items, item, set);
         }
         if (resting) tick.run();
     }
@@ -241,6 +254,16 @@ public class WatchActivity extends ComponentActivity {
             if (!ambient) handler.postDelayed(this, 250);
         }
     };
+
+    private final Runnable switched = () -> { switching = false; render(); };
+
+    private int first(JSONArray items) { return Math.min(index, items.optJSONObject(index).optInt("pair", -1)); }
+
+    /** True when the exercise shown starts a pair that has no sets yet. */
+    private boolean fresh(JSONArray items) {
+        int partner = Plan.partner(items, index);
+        return partner >= 0 && Plan.done(items.optJSONObject(index)) == 0 && Plan.done(items.optJSONObject(partner)) == 0;
+    }
 
     private static String time(long left) {
         long seconds = (left + 999) / 1000;
@@ -273,8 +296,15 @@ public class WatchActivity extends ComponentActivity {
     }
 
     /** The exercise to do now: its moving picture, the goal, and one tap when the set is done. */
-    private void current(final JSONObject item, final int set) {
+    private void current(JSONArray items, final JSONObject item, final int set) {
         picture(item.optString("key")).setOnClickListener(v -> { large = true; render(); });
+        if (Plan.partner(items, index) >= 0) {
+            // Says before the set what comes after it: the partner at once, or the rest.
+            int[] after = Plan.after(items, index);
+            boolean swap = after[1] == 0 && after[0] >= 0;
+            text(swap ? "Then switch: " + items.optJSONObject(after[0]).optString("short") : "Then rest " + time(after[1] * 1000L),
+                100, 93, 172, 18, 12, swap ? AMBER : TEAL, true).setBackground(fill(0xCC000000, 9));
+        }
         text(item.optString("short") + " ›", 100, 113, 150, 20, 16, Color.WHITE, true).setOnClickListener(v -> { list = true; render(); });
         button(amount(), "Change weight or reps", 100, 137, 122, 26, 14, PANEL, Color.WHITE, () -> { adjust = true; render(); });
         button("Log set " + (set + 1) + " of " + item.optInt("sets"), null, 100, 171, 116, 34, 14, TEAL, INK, () -> log(item, set));
@@ -304,11 +334,7 @@ public class WatchActivity extends ComponentActivity {
         lastItem = index;
         lastSet = set;
         ask = Plan.done(item) + 1 >= item.optInt("sets");
-        here = true;
-        act(() -> {
-            int seconds = Plan.straightRest(Plan.items(WatchStore.view(this), day), index);
-            return Plan.set(day, item, set, reps, weight, now).put("restUntil", seconds > 0 ? now + seconds * 1000L : 0);
-        });
+        act(() -> Plan.set(day, item, set, reps, weight, now));
     }
 
     // ---- pictures
@@ -368,7 +394,41 @@ public class WatchActivity extends ComponentActivity {
         return true;
     }
 
-    private void rest(JSONObject item, int set, long until) {
+    /** Before the first set of a pair: both pictures and the order. */
+    private void pair(JSONArray items) {
+        final int first = first(items);
+        JSONObject one = items.optJSONObject(index), two = items.optJSONObject(Plan.partner(items, index));
+        text("Do these as a pair", 100, 25, 130, 18, 14, AMBER, true);
+        both(one, two, 68, 60);
+        text("1 " + one.optString("short"), 52, 108, 95, 15, 10.5f, Color.WHITE, true);
+        text("2 " + two.optString("short"), 148, 108, 95, 15, 10.5f, Color.WHITE, true);
+        wrap("One set of each, then rest.\nRepeat.", 100, 134, 164, 30, 12);
+        button("Got it", null, 100, 171, 96, 34, 15, TEAL, INK, () -> { introduced = first; render(); });
+    }
+
+    private void both(JSONObject one, JSONObject two, float y, float size) {
+        place(thumb(one, 14), 97 - size / 2 - 8, y, size, size);
+        text("›", 100, y, 14, 24, 20, AMBER, true);
+        place(thumb(two, 14), 103 + size / 2 + 8, y, size, size);
+    }
+
+    /** Between the two halves of a pair, where there is no rest. It goes away by itself. */
+    private void switchNow(JSONObject item, int set) {
+        long now = System.currentTimeMillis();
+        if (switchEnd == 0) switchEnd = now + SWITCH;
+        if (now >= switchEnd) {
+            switched.run();
+            return;
+        }
+        handler.postDelayed(switched, switchEnd - now);
+        picture(item.optString("key")).setOnClickListener(v -> switched.run());
+        text("Switch now, no rest", 100, 111, 164, 20, 15, AMBER, true);
+        text(item.optString("short"), 100, 131, 160, 20, 17, Color.WHITE, true);
+        button("Undo", "Undo last set", 66, 163, 58, 32, 13, PANEL, Color.WHITE, this::undo);
+        button("Ready", null, 133, 163, 66, 32, 14, AMBER, INK, switched);
+    }
+
+    private void rest(JSONArray items, JSONObject item, int set, long until) {
         long left = until - System.currentTimeMillis();
         if (until != ringFor) {
             ringFor = until;
@@ -376,11 +436,15 @@ public class WatchActivity extends ComponentActivity {
         }
         ring = new Ring();
         root.addView(ring, new FrameLayout.LayoutParams(-1, -1));
-        ImageView next = thumb(item, 24);
-        place(next, 100, 36, 48, 48);
+        int partner = set < 0 ? -1 : Plan.partner(items, index);
+        boolean swap = partner >= 0 && Plan.after(items, index)[1] == 0;
+        text("Rest", 100, 16, 60, 14, 12, TEAL, true);
+        if (swap) both(item, items.optJSONObject(partner), 41, 34);
+        else place(thumb(item, 10), 100, 41, 36, 36);
         clock = text(time(left), 100, 80, 130, 44, 40, Color.WHITE, true);
-        text(set < 0 ? "Last one done" : "Next: " + item.optString("short"), 100, 107, 160, 17, 14, Color.WHITE, true);
-        if (set >= 0) text("Set " + (set + 1) + " of " + item.optInt("sets") + " · " + goal(item, set), 100, 123, 160, 15, 12, TEAL, false);
+        text(set < 0 ? "Last one done" : (swap && fresh(items) ? "Next pair: " : "Next: ") + item.optString("short"), 100, 107, 160, 17, 14, Color.WHITE, true);
+        if (swap) text("then " + items.optJSONObject(partner).optString("short") + ", no rest", 100, 123, 166, 15, 12, AMBER, false);
+        else if (set >= 0) text("Set " + (set + 1) + " of " + item.optInt("sets") + " · " + goal(item, set), 100, 123, 160, 15, 12, TEAL, false);
         button("+15 s", "Add 15 seconds of rest", 65, 148, 62, 32, 14, PANEL, Color.WHITE, () -> act(() -> Plan.restEvent(until + 15000)));
         button("Skip", "Skip rest", 135, 148, 62, 32, 14, TEAL, INK, () -> act(() -> Plan.restEvent(0)));
         if (lastItem >= 0) button("Undo", "Undo last set", 100, 176, 60, 24, 12, 0, MUTED, this::undo);
@@ -392,6 +456,7 @@ public class WatchActivity extends ComponentActivity {
         final int item = lastItem, set = lastSet;
         lastItem = -1;
         ask = false;
+        switching = false;
         act(() -> Plan.undo(day, Plan.items(view, day).getJSONObject(item), set, System.currentTimeMillis()));
     }
 
@@ -451,8 +516,14 @@ public class WatchActivity extends ComponentActivity {
             row.addView(label(open ? Plan.done(item) + "/" + item.optInt("sets") : "✓", 13, open ? MUTED : TEAL, true));
             if (open) row.setOnClickListener(v -> { select(at); list = false; render(); });
             LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, px(38));
-            place.bottomMargin = px(5);
+            boolean tied = item.optInt("pair", -1) == i + 1;
+            place.bottomMargin = tied ? 0 : px(8);
             column.addView(row, place);
+            if (tied) {
+                TextView tie = label("pair: switch each set", 10, AMBER, true);
+                tie.setGravity(Gravity.CENTER);
+                column.addView(tie, new LinearLayout.LayoutParams(-1, px(15)));
+            }
         }
         if (lastItem >= 0) {
             TextView undo = label("Undo last set", 14, Color.WHITE, true);
