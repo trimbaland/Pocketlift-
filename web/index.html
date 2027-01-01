@@ -530,7 +530,7 @@ function adoptBundled(){const DONE='pocketlift-bundled-v1';try{const raw=native?
   const added=(b.history||[]).filter(x=>String(state.draft?.id)!==String(x.id)&&!state.history.some(v=>String(v.id??v.started)===String(x.id??x.started)));
   const history=[...state.history,...added].sort((x,y)=>x.started-y.started),body=[...state.body,...(b.body||[]).filter(x=>!state.body.some(v=>v.date===x.date))].sort((x,y)=>x.date<y.date?-1:1);
   state=blank?normalize({...b,draft:null}):normalize({...state,weights:{...b.weights,...state.weights},steps:{...state.steps,...b.steps,...savedSteps},history,body,bodyGoal:state.bodyGoal??b.bodyGoal??null,activeWorkout:!state.draft&&history.length&&added.includes(history[history.length-1])||fresh?b.activeWorkout:state.activeWorkout});
-  const last=state.history[state.history.length-1];if(!state.draft&&last&&workouts[last.workout])state.activeWorkout=after(last.workout);
+  const last=state.history[state.history.length-1];if(!blank&&!state.draft&&last&&workouts[last.workout])state.activeWorkout=after(last.workout);
   save();if(storageOK)localStorage.setItem(DONE,b.savedAt||'yes');}catch(e){}}
 function applyTheme(){const dark=state.theme==='dark'||(state.theme==='auto'&&(native?.dark?native.dark():matchMedia('(prefers-color-scheme:dark)').matches));document.documentElement.dataset.theme=dark?'dark':'light';$('meta[name=theme-color]').content=dark?'#081319':'#f2f5f6';native?.bars?.(dark);}
 function updateWeight(key,diff){const value=wght(key);if(value===null)return showWeightModal(key);setWorking(key,Math.max(0,Math.min(1000,Math.round((value+diff)*100)/100)));save();render({keepScroll:true});if(!running())toast(`${ex[key].name}: ${fmt(wght(key))} kg · shared across workouts`)}
