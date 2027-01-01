@@ -309,6 +309,37 @@ def main():
             restore(page, extra)
             assert state(page)["weights"]["crunch"] == 30, "Pasting twice changes nothing"
 
+            # Plates to load are shown before the start, with the coach's change already counted. Cables are left out.
+            best = session("A", "flat", 20, [14] * 3, NOW - 4 * DAY)
+            page = open_with(saved(hip((5, 25, [10, 10, 10, 10])) + [best], {"hip": 25, "flat": 20, "goblet": 20, "crunch": 30}))
+            setup = page.locator("#setup")
+            expect(setup.locator(".load")).to_have_count(3)
+            expect(setup).to_contain_text("2 weights change today")
+            first = setup.locator(".load").nth(0)
+            expect(first).to_contain_text("↑ 25 → 27.5 kg")
+            expect(first).to_contain_text("Add 1.25 kg to each side")
+            assert first.locator(".plates div").inner_text().split() == ["2.5", "×5", "1.25"]
+            expect(setup.locator(".load").nth(1)).to_contain_text("Add 2.5 kg to each dumbbell (1.25 on each end)")
+            expect(setup.locator(".load").nth(2)).to_contain_text("Change plates after flat press")
+            assert state(page)["weights"]["hip"] == 25, "Showing it changes nothing"
+            setup.evaluate("e => e.scrollIntoView()")
+            shot(page, "13-load-first")
+            click(page, "start-session")
+            expect(page.locator(".modal")).to_contain_text("Add 1.25 kg to each side")
+            shot(page, "14-start")
+            click(page, "start-go", extra="[data-accept]")
+            expect(page.locator("#setup")).to_have_count(0)
+            expect(page.locator("#ex-A1")).to_contain_text("Load 2.5 ×4 + 1.25 each end")
+            shot(page, "15-during")
+            # Taking the new weight early keeps the warning. Equal dumbbells say so, and nothing new says so too.
+            page = open_with(saved(hip((5, 25, [10, 10, 10, 10])), {"hip": 27.5, "flat": 20, "goblet": 20}))
+            expect(page.locator("#setup")).to_contain_text("↑ 25 → 27.5 kg")
+            expect(page.locator("#setup")).to_contain_text("Same dumbbells as flat press")
+            page = open_with(saved(hip((5, 25, [7, 7, 7, 7])), {"hip": 25}))
+            expect(page.locator("#setup")).to_contain_text("No weight changes today")
+            page = open_with(saved([], {"row": 30}, "B"))
+            expect(page.locator("#setup")).to_have_count(0)
+
             page = open_with(data, "dark")
             page.evaluate("fakeDark = true")
             page.reload()
@@ -317,7 +348,7 @@ def main():
             shot(page, "5-goals-dark")
             assert not errors, errors
             browser.close()
-        print("PASS: rebalanced plan, cable limit, plates, short workouts, goals, weekly sets, added sets, effort, pain, long breaks and backups.")
+        print("PASS: rebalanced plan, cable limit, plates to load before the start, short workouts, goals, weekly sets, added sets, effort, pain, long breaks and backups.")
     finally:
         server.shutdown()
 
