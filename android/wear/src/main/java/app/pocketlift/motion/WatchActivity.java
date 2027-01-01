@@ -7,6 +7,7 @@ import android.graphics.Canvas;
 import android.graphics.ImageDecoder;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.PorterDuff;
 import android.graphics.Typeface;
 import android.graphics.drawable.AnimatedImageDrawable;
 import android.graphics.drawable.Drawable;
@@ -17,6 +18,7 @@ import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.util.Log;
@@ -72,10 +74,18 @@ public class WatchActivity extends ComponentActivity {
     private Ring ring;
     private float turned;
 
+    /** Without a workout, or with one that has been left alone, the always-on screen belongs to the watch face. */
+    private static final long LEFT_ALONE = 10 * 60 * 1000;
+    private long touched;
+    /** What is on the screen now, so news from the phone that changes nothing here does not redraw it. */
+    private String drawn;
+    /** When the rest shown ends. */
+    private long restEnd;
+
     private final AmbientLifecycleObserver.AmbientLifecycleCallback dimmed = new AmbientLifecycleObserver.AmbientLifecycleCallback() {
-        @Override public void onEnterAmbient(AmbientLifecycleObserver.AmbientDetails details) { ambient = true; render(); }
+        @Override public void onEnterAmbient(AmbientLifecycleObserver.AmbientDetails details) { ambient = true; if (!leave()) render(); }
         @Override public void onExitAmbient() { ambient = false; render(); }
-        @Override public void onUpdateAmbient() { render(); }
+        @Override public void onUpdateAmbient() { if (!leave()) render(); }
     };
 
     @Override
@@ -108,7 +118,8 @@ public class WatchActivity extends ComponentActivity {
     @Override
     protected void onStart() {
         super.onStart();
-        WatchStore.screen = this::render;
+        touched = SystemClock.elapsedRealtime();
+        WatchStore.screen = this::changed;
         getSystemService(NotificationManager.class).cancel(2);
         WatchStore.refresh(this);
         render();
@@ -117,8 +128,26 @@ public class WatchActivity extends ComponentActivity {
     @Override
     protected void onStop() {
         WatchStore.screen = null;
+        still();
         handler.removeCallbacksAndMessages(null);
         super.onStop();
+    }
+
+    private boolean leave() {
+        JSONObject view = WatchStore.view(this);
+        boolean resting = view != null && view.optLong("restUntil") > System.currentTimeMillis();
+        if (view != null && view.optBoolean("running") && (resting || SystemClock.elapsedRealtime() - touched < LEFT_ALONE)) return false;
+        return moveTaskToBack(true);
+    }
+
+    private static String state(JSONObject view) {
+        return view == null ? "" : (view.optLong("restUntil") > System.currentTimeMillis()) + view.toString();
+    }
+
+    private void changed() {
+        if (state(WatchStore.view(this)).equals(drawn)) return;
+        touched = SystemClock.elapsedRealtime();
+        render();
     }
 
     // ---- state
@@ -161,9 +190,13 @@ public class WatchActivity extends ComponentActivity {
         shownSet = -1;
         reps = -1;
         weight = -1;
+        play = true;
     }
 
-    private void send(JSONObject event) { WatchStore.add(this, event); }
+    private void send(JSONObject event) {
+        drawn = null; // A tap here always redraws, also when it changes nothing in the workout.
+        WatchStore.add(this, event);
+    }
 
     private interface Build { JSONObject event() throws JSONException; }
 
@@ -179,6 +212,13 @@ public class WatchActivity extends ComponentActivity {
 
     private void render() {
         if (root == null) return;
+        pictured = false;
+        drawn = state(WatchStore.view(this));
+        draw();
+        if (!pictured) still();
+    }
+
+    private void draw() {
         handler.removeCallbacks(tick);
         handler.removeCallbacks(switched);
         clock = null;
@@ -215,6 +255,7 @@ public class WatchActivity extends ComponentActivity {
         int set = Plan.openSet(item);
         if (set != shownSet) {
             shownSet = set;
+            play = true;
             reps = Plan.targetReps(item, Math.max(0, set));
             weight = Plan.startWeight(item);
         }
@@ -222,6 +263,7 @@ public class WatchActivity extends ComponentActivity {
             dim(item.optString("short"), set < 0 ? "Done" : "Set " + (set + 1) + " of " + item.optInt("sets") + "\n" + goal(item, set),
                 resting ? "Rest until " + DateFormat.getTimeFormat(this).format(new Date(until)) : switching ? "Switch now, no rest" : "");
             // The rest can end while the screen is dimmed.
+            restEnd = until;
             if (resting) handler.postDelayed(tick, until - System.currentTimeMillis() + 50);
             return;
         }
@@ -238,20 +280,21 @@ public class WatchActivity extends ComponentActivity {
             if (adjust) adjust(item, set);
             else current(items, item, set);
         }
+        restEnd = until;
         if (resting) tick.run();
     }
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            JSONObject view = WatchStore.view(WatchActivity.this);
-            long left = view == null ? 0 : view.optLong("restUntil") - System.currentTimeMillis();
+            long left = restEnd - System.currentTimeMillis();
             if (left <= 0) {
                 render();
                 return;
             }
             if (clock != null) clock.setText(time(left));
             if (ring != null) ring.set(ringTotal > 0 ? left / (float) ringTotal : 0);
-            if (!ambient) handler.postDelayed(this, 250);
+            // Once a second, just after the number changes.
+            if (!ambient) handler.postDelayed(this, (left - 1) % 1000 + 20);
         }
     };
 
@@ -297,7 +340,7 @@ public class WatchActivity extends ComponentActivity {
 
     /** The exercise to do now: its moving picture, the goal, and one tap when the set is done. */
     private void current(JSONArray items, final JSONObject item, final int set) {
-        picture(item.optString("key")).setOnClickListener(v -> { large = true; render(); });
+        picture(item.optString("key")).setOnClickListener(v -> { large = true; play = true; render(); });
         if (Plan.partner(items, index) >= 0) {
             // Says before the set what comes after it: the partner at once, or the rest.
             int[] after = Plan.after(items, index);
@@ -341,11 +384,22 @@ public class WatchActivity extends ComponentActivity {
 
     private String movingKey;
     private Drawable moving;
+    /** The next picture drawn should move; a picture is on the screen. */
+    private boolean play, pictured;
 
-    /** The same movement loop the phone shows. It is kept between redraws, so tapping a button does not restart it. */
+    private void still() {
+        if (moving instanceof AnimatedImageDrawable) ((AnimatedImageDrawable) moving).stop();
+    }
+
+    /**
+     * The movement the phone shows. An endless loop would keep the processor and screen busy for the whole set, so it plays
+     * twice when the exercise comes up, and again when the picture is tapped. In between it is an ordinary still.
+     */
     private ImageView image(String key) {
         if (!key.equals(movingKey)) {
+            still();
             movingKey = key;
+            play = true;
             try {
                 moving = ImageDecoder.decodeDrawable(ImageDecoder.createSource(getAssets(), "motion-" + key + ".webp"));
             } catch (IOException | RuntimeException error) {
@@ -356,7 +410,14 @@ public class WatchActivity extends ComponentActivity {
         ImageView view = new ImageView(this);
         view.setScaleType(ImageView.ScaleType.CENTER_CROP);
         view.setImageDrawable(moving);
-        if (moving instanceof AnimatedImageDrawable) ((AnimatedImageDrawable) moving).start();
+        pictured = true;
+        if (play && moving instanceof AnimatedImageDrawable) {
+            AnimatedImageDrawable loop = (AnimatedImageDrawable) moving;
+            loop.stop();
+            loop.setRepeatCount(1);
+            loop.start();
+        }
+        play = false;
         return view;
     }
 
@@ -364,6 +425,8 @@ public class WatchActivity extends ComponentActivity {
     private View picture(String key) {
         ImageView view = image(key);
         view.setContentDescription("Exercise picture");
+        // Every lit pixel costs power on this screen, and the gym walls are nearly white.
+        view.setColorFilter(0xFFC4C4C4, PorterDuff.Mode.MULTIPLY);
         view.setForeground(new LayerDrawable(new Drawable[] {
             new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] {Color.BLACK, Color.BLACK, 0, 0, 0, 0, 0}),
             new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {Color.BLACK, 0, 0, 0, 0, 0, 0, 0, Color.BLACK}),

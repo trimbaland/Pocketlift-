@@ -18,6 +18,8 @@ final class Ongoing {
     private Ongoing() {}
 
     private static final String CHANNEL = "workout";
+    /** What the notification says now. Posting it again would only wake the watch face. */
+    private static String shown;
 
     /** Opens the workout screen, or shows an alert to tap when Android does not allow that. */
     static void call(Context context, JSONObject view) {
@@ -36,6 +38,7 @@ final class Ongoing {
         NotificationManager notes = context.getSystemService(NotificationManager.class);
         if (view == null || !view.optBoolean("running")) {
             notes.cancel(1);
+            shown = null;
             return;
         }
         if (!notes.areNotificationsEnabled()) return;
@@ -43,12 +46,15 @@ final class Ongoing {
         JSONArray items = Plan.items(view, view.optString("active"));
         int at = Plan.firstOpen(items);
         String next = at < 0 ? "Ready to finish" : items.optJSONObject(at).optString("short");
+        long left = view.optLong("restUntil") - System.currentTimeMillis();
+        String now = view.optString("sid") + next + (left > 0 ? view.optLong("restUntil") : 0);
+        if (now.equals(shown)) return;
+        shown = now;
         PendingIntent open = PendingIntent.getActivity(context, 2, new Intent(context, WatchActivity.class),
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder note = new NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notify)
             .setContentTitle("Workout " + view.optString("active")).setContentText(next).setOngoing(true).setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_WORKOUT).setContentIntent(open);
-        long left = view.optLong("restUntil") - System.currentTimeMillis();
         Status status = left > 0
             ? new Status.Builder().addTemplate("Rest #time#").addPart("time", new Status.TimerPart(SystemClock.elapsedRealtime() + left)).build()
             : new Status.Builder().addPart("next", new Status.TextPart(next)).build();

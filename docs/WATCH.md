@@ -23,6 +23,14 @@ Updates use the same steps and keep the data.
 - Unpaired exercises stay on screen, with a rest after each set, until all their sets are done.
 - Paired exercises alternate, as on the phone. Before a pair starts, the watch shows both pictures and the order. The line above the exercise name says what follows the set: "Then switch" (amber, no rest) or "Then rest" (teal). After the first half an amber "Switch now, no rest" screen shows the partner for six seconds. After the second half the rest countdown shows both pictures again.
 
+## Battery
+
+- A moving picture plays twice when its exercise comes up, then stays still. Tap it to play it again.
+- The rest screen redraws once a second and nothing else repeats. The workout is parsed only when it changes.
+- News from the phone that changes nothing on the watch causes no write, redraw or notification.
+- Without a running workout, or after ten minutes without a set or a tap, the app hands the always-on screen back to the watch face.
+- Turn wireless debugging off after installing. It is not part of the app, but it needs Wi-Fi, which costs the watch a lot of power.
+
 ## How the two sides agree
 
 - The phone's web app owns the log. Its snapshot (all four workouts, targets and sets done) goes to the watch as one data item, `/state`.

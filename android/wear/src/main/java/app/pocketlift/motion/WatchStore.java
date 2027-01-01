@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import com.google.android.gms.wearable.DataItem;
 import com.google.android.gms.wearable.DataMapItem;
@@ -40,11 +41,27 @@ final class WatchStore {
         return src;
     }
 
-    /** What to show: the phone's workout with sets logged here on top. Null until the phone has sent one. */
+    private static String readSnap, readPending;
+    private static JSONObject read;
+
+    /**
+     * What to show: the phone's workout with sets logged here on top. Null until the phone has sent one.
+     * Callers share one copy, parsed again only when something changed, and must not edit it.
+     */
     static synchronized JSONObject view(Context context) {
+        String snap = prefs(context).getString("snap", null), waiting = prefs(context).getString("pending", "[]");
+        if (snap == null) return null;
+        if (read == null || !snap.equals(readSnap) || !waiting.equals(readPending)) {
+            read = parse(context, snap);
+            readSnap = snap;
+            readPending = waiting;
+        }
+        return read;
+    }
+
+    private static JSONObject parse(Context context, String snap) {
         try {
-            String raw = prefs(context).getString("snap", null);
-            return raw == null ? null : WatchSync.view(new JSONObject(raw), pending(context));
+            return WatchSync.view(new JSONObject(snap), pending(context));
         } catch (JSONException error) {
             return null;
         }
@@ -60,7 +77,8 @@ final class WatchStore {
 
     static void add(Context context, JSONObject event) {
         synchronized (WatchStore.class) {
-            JSONObject view = view(context);
+            String snap = prefs(context).getString("snap", null);
+            JSONObject view = snap == null ? null : parse(context, snap);
             if (view == null) return;
             try {
                 if (!event.has("sid")) event.put("sid", view.optString("sid"));
@@ -84,8 +102,11 @@ final class WatchStore {
             try {
                 JSONObject body = new JSONObject(raw), before = view(context);
                 started = before != null && !before.optBoolean("running") && body.getJSONObject("snap").optBoolean("running");
-                prefs(context).edit().putString("snap", body.getJSONObject("snap").toString())
-                    .putString("pending", WatchSync.waiting(pending(context), body.optJSONObject("seen"), src(context)).toString()).commit();
+                String snap = body.getJSONObject("snap").toString(), had = prefs(context).getString("pending", "[]");
+                String waiting = WatchSync.waiting(pending(context), body.optJSONObject("seen"), src(context)).toString();
+                // Nothing new: no write, no redraw, no new notification.
+                if (snap.equals(prefs(context).getString("snap", null)) && waiting.equals(had)) return;
+                prefs(context).edit().putString("snap", snap).putString("pending", waiting).commit();
             } catch (JSONException error) {
                 Log.w("PocketLift", "Unreadable phone data", error);
                 return;
@@ -113,8 +134,16 @@ final class WatchStore {
         }
     }
 
-    /** Reads whatever the phone sent before this app was installed or while it was off. */
+    private static final long REFRESH = 15 * 60 * 1000;
+    private static long refreshed = -REFRESH;
+
+    /**
+     * Reads whatever the phone sent before this app was installed or while it was off. Changes arrive by themselves after
+     * that, so raising the wrist does not use the radio each time.
+     */
     static void refresh(Context context) {
+        if (SystemClock.elapsedRealtime() - refreshed < REFRESH && view(context) != null) return;
+        refreshed = SystemClock.elapsedRealtime();
         Context app = context.getApplicationContext();
         try {
             Wearable.getDataClient(app).getDataItems().addOnSuccessListener(items -> {
