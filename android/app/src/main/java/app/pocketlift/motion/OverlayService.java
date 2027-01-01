@@ -41,6 +41,7 @@ public class OverlayService extends Service {
     private WindowManager.LayoutParams params;
     private FrameLayout root;
     private TextView clock;
+    private long restEnd;
     private boolean expanded;
     private String day;
     private int index;
@@ -162,18 +163,17 @@ public class OverlayService extends Service {
         root.addView(expanded ? card(snap, items, item, set) : bubble(item));
         getSystemService(NotificationManager.class).notify(1, notification());
         handler.removeCallbacks(tick);
+        restEnd = snap.optLong("restUntil");
         tick.run();
     }
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            JSONObject snap = Store.snapshot(OverlayService.this);
-            long until = snap == null ? 0 : snap.optLong("restUntil");
-            long left = until - System.currentTimeMillis();
+            long left = restEnd - System.currentTimeMillis();
             if (left > 0) {
                 long seconds = (left + 999) / 1000;
                 if (clock != null) clock.setText(seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60);
-                handler.postDelayed(this, 250);
+                handler.postDelayed(this, (left - 1) % 1000 + 20); // Just after the number changes.
             } else if (clock != null) {
                 render();
             }

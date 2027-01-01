@@ -34,6 +34,8 @@ Updates use the same steps and keep the data.
 - Without a running workout, or after ten minutes without a set or a tap, the app hands the always-on screen back to the watch face.
 - Turn wireless debugging off after installing. It is not part of the app, but it needs Wi-Fi, which costs the watch a lot of power.
 
+On the phone, the rest timer updates once a second and only while the app is in sight. Between sets the screen stays on for five minutes, turns down after 30 seconds without a touch, and comes back when it is touched or the rest ends. It may go off as soon as sets arrive from the watch. A burst of changes reaches the watch as one message, without the texts only the phone shows.
+
 ## How the two sides agree
 
 - The phone's web app owns the log. Its snapshot (all four workouts, targets and sets done) goes to the watch as one data item, `/state`.

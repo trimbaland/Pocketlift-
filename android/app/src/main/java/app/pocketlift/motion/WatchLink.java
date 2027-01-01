@@ -3,10 +3,13 @@ package app.pocketlift.motion;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import androidx.wear.remote.interactions.RemoteActivityHelper;
 import com.google.android.gms.wearable.PutDataMapRequest;
 import com.google.android.gms.wearable.Wearable;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -14,14 +17,36 @@ import org.json.JSONObject;
 final class WatchLink {
     private WatchLink() {}
 
-    /** Play services keeps the latest copy and delivers it when the watch is in range. Unchanged data is not sent again. */
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static Runnable waiting;
+
+    /** One message for a burst of changes, such as several taps on a weight. */
     static void send(Context context) {
+        final Context app = context.getApplicationContext();
+        MAIN.post(() -> {
+            if (waiting != null) MAIN.removeCallbacks(waiting);
+            waiting = () -> put(app);
+            MAIN.postDelayed(waiting, 300);
+        });
+    }
+
+    /** What only the phone shows. Leaving it out keeps the radio on for less time. */
+    private static JSONObject slim(JSONObject snap) {
+        for (char day : Plan.DAYS.toCharArray()) {
+            JSONArray items = Plan.items(snap, String.valueOf(day));
+            for (int i = 0; i < items.length(); i++) for (String key : new String[] {"name", "title", "coach", "reps"}) items.optJSONObject(i).remove(key);
+        }
+        return snap;
+    }
+
+    /** Play services keeps the latest copy and delivers it when the watch is in range. Unchanged data is not sent again. */
+    private static void put(Context context) {
         JSONObject snap = Store.snapshot(context);
         if (snap == null) return;
         try {
             PutDataMapRequest request = PutDataMapRequest.create(WatchSync.STATE);
             request.getDataMap().putString(WatchSync.BODY,
-                new JSONObject().put("snap", snap).put("seen", Store.watches(context)).toString());
+                new JSONObject().put("snap", slim(snap)).put("seen", Store.watches(context)).toString());
             Wearable.getDataClient(context).putDataItem(request.asPutDataRequest().setUrgent());
         } catch (JSONException | RuntimeException error) {
             Log.w("PocketLift", "Watch not updated", error);

@@ -28,7 +28,7 @@ def main():
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.on("dialog", lambda dialog: dialog.accept())
                 page.add_init_script(f"localStorage.getItem({json.dumps(KEY)})||localStorage.setItem({json.dumps(KEY)},{json.dumps(json.dumps(data))})")
-                page.add_init_script(FAKE_NATIVE % json.dumps(list(queue)) + "PocketNative.awake=on=>{fake.awake=on};")
+                page.add_init_script(FAKE_NATIVE % json.dumps(list(queue)) + "PocketNative.awake=on=>{fake.awake=on};PocketNative.dim=on=>{fake.dim=on};PocketNative.glow=()=>{fake.glow=(fake.glow||0)+1};")
                 if clock:
                     page.clock.install()
                 page.goto(f"http://127.0.0.1:{server.server_port}")
@@ -145,6 +145,20 @@ def main():
             assert page.evaluate("fake.awake") is True
             page.clock.run_for(20_000)
             assert page.evaluate("fake.awake") is False
+            page.locator("h1").click()
+            assert page.evaluate("fake.awake") is True and page.evaluate("fake.dim") is True
+            # The rest counts down once a second, changes nothing else, and lights the screen up when it ends.
+            click(page, "log")
+            page.evaluate("fake.n=0;new MutationObserver(m=>fake.n+=m.filter(x=>x.type==='childList').length).observe(document.querySelector('#dock'),{childList:true,subtree:true})")
+            timer = page.locator("[role=timer]")
+            first = timer.inner_text()
+            page.clock.run_for(10_000)
+            assert timer.inner_text() != first and 8 <= page.evaluate("fake.n") <= 12, page.evaluate("fake.n")
+            page.clock.run_for(85_000)
+            assert timer.count() == 0 and page.evaluate("fake.glow") == 1
+            # Sets logged on the watch mean the phone is not being looked at.
+            page.evaluate("fake.queue.push({id:1,type:'set',workout:'A',key:'hip',set:1,reps:8,weight:25,time:Date.now(),restUntil:0});PocketLift.sync()")
+            assert page.evaluate("fake.awake") is False and page.evaluate("fake.dim") is False
             page.locator("h1").click()
             assert page.evaluate("fake.awake") is True
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
