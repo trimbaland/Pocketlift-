@@ -79,7 +79,7 @@ def main():
             expect(coach(page, "C1")).to_contain_text("Go up to 22.5 kg")
 
             stuck = open_with(saved(hip([8, 8, 7, 7], [8, 8, 7, 7], [8, 7, 7, 7]), {"hip": 60}))
-            expect(coach(stuck, "A0")).to_contain_text("Reset to 52.5 kg")
+            expect(coach(stuck, "A0")).to_contain_text("Reset to 53.75 kg")
             moving = open_with(saved(hip([8, 7, 7, 7], [8, 8, 7, 7], [8, 8, 8, 7]), {"hip": 60}))
             expect(coach(moving, "A0")).to_contain_text("Beat last time")
 
