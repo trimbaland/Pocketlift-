@@ -294,7 +294,7 @@ function applyEvent(e){
 }
 function drainNative(){if(!native)return;let list=[];try{list=JSON.parse(native.events());}catch(e){return;}if(!list.length)return;for(const e of list)applyEvent(e);ask=null;focusKey=undefined;save();if(storageOK)native.ack(list[list.length-1].id);render({keepScroll:true});}
 window.PocketLift={sync(){drainNative();render({keepScroll:true});},
- open(wk,i){drainNative();if(workouts[wk]&&(!state.draft||state.draft.workout===wk))state.activeWorkout=wk;closeModal();view='train';focusKey=workouts[state.activeWorkout].items[i]?.[0];save();render();document.getElementById(`ex-${wk}${i}`)?.scrollIntoView({block:'start'});},
+ open(wk,i){drainNative();if(workouts[wk]&&(!state.draft||state.draft.workout===wk)){if(state.activeWorkout!==wk)state.looked=Date.now();state.activeWorkout=wk;}closeModal();view='train';focusKey=workouts[state.activeWorkout].items[i]?.[0];save();render();document.getElementById(`ex-${wk}${i}`)?.scrollIntoView({block:'start'});},
  theme:applyTheme,
  back(){if($('#overlay').innerHTML){closeModal();return true;}if(view!=='train'){view='train';render();return true;}return false;}};
 // ---- Screens
@@ -510,7 +510,7 @@ function settingsView(){let unique=[...new Set(Object.values(workouts).flatMap(w
  ${native?.watch?`<div class="settings-card"><h3>Galaxy Watch</h3><p>${native.watch()?'Connected. Start a workout here and it opens on your watch, ready to log sets and time your rest.':'Install PocketLift on your watch to log sets and see your rest timer from your wrist. Open it there once to connect.'}</p></div>`:''}
  <div class="settings-card"><h3>Your plates</h3><p>Tap the sizes you own. The app counts on two 15s, four 10s and plenty of the rest.</p><div class="chips">${PLATES.map(x=>`<button type="button" class="${state.plates.includes(x)?'active':''}" data-action="plate" data-p="${x}" aria-pressed="${state.plates.includes(x)}">${fmt(x)} kg</button>`).join('')}</div></div>
  <details class="settings-card" ${stepsOpen?'open':''} data-steps><summary>Weight increases</summary><p><strong>Barbells:</strong> count the plates on one side, not the bar. A 1.25 kg increase means adding a 1.25 kg plate to each side. <strong>Dumbbells:</strong> count the plates on one dumbbell, not the bar. <strong>Cables:</strong> enter the weight shown on your machine. Your stack moves <strong>6 kg</strong> at a time.</p><div class="setting-note">This is the smallest change you can load. The coach adds as many steps as you’ve earned, up to about 10% for legs and hips and 5% for upper body. Weight changes are shared across workouts. For example, a heavier flat press in A automatically carries across to C.</div>${unique.map(key=>`<div class="settingsrow"><label for="step-${key}">${h(ex[key].name)}<br><small>${h(ex[key].type==='barbell'?'Plates on one side':ex[key].type==='db'?'Plates on one dumbbell':'Cable stack')}</small></label><select id="step-${key}" data-action="step" data-key="${key}" aria-label="Progression increase for ${h(ex[key].name)}">${(ex[key].type==='cable'?[1.25,2.5,5,6,7,10]:[0.25,0.5,1,1.25,2,2.5,5,10]).map(n=>`<option value="${n}" ${step(key)===n?'selected':''}>+${fmt(n)} kg</option>`).join('')}</select></div>`).join('')}</details>
- <div class="settings-card"><h3>Data controls</h3><p>You can remove completed history while keeping all your currently saved exercise weights.</p><button class="secondary danger" data-action="clear-history">Delete workout history</button></div><p class="privacy">PocketLift 5.8 · no account, ads or trackers</p>`;
+ <div class="settings-card"><h3>Data controls</h3><p>You can remove completed history while keeping all your currently saved exercise weights.</p><button class="secondary danger" data-action="clear-history">Delete workout history</button></div><p class="privacy">PocketLift 5.9 · no account, ads or trackers</p>`;
 }
 function morph(a,b){const x=[...a.childNodes],y=[...b.childNodes];
  y.forEach((n,i)=>{const o=x[i];if(!o){a.appendChild(n);return;}if(o.nodeName!==n.nodeName||o.id!==n.id){a.replaceChild(n,o);return;}if(n.nodeType===3){if(o.data!==n.data)o.data=n.data;return;}if(n.nodeType!==1)return;
@@ -530,6 +530,7 @@ function adoptBundled(){const DONE='pocketlift-bundled-v1';try{const raw=native?
   const added=(b.history||[]).filter(x=>String(state.draft?.id)!==String(x.id)&&!state.history.some(v=>String(v.id??v.started)===String(x.id??x.started)));
   const history=[...state.history,...added].sort((x,y)=>x.started-y.started),body=[...state.body,...(b.body||[]).filter(x=>!state.body.some(v=>v.date===x.date))].sort((x,y)=>x.date<y.date?-1:1);
   state=blank?normalize({...b,draft:null}):normalize({...state,weights:{...b.weights,...state.weights},steps:{...state.steps,...b.steps,...savedSteps},history,body,bodyGoal:state.bodyGoal??b.bodyGoal??null,activeWorkout:!state.draft&&history.length&&added.includes(history[history.length-1])||fresh?b.activeWorkout:state.activeWorkout});
+  const last=state.history[state.history.length-1];if(!state.draft&&last&&workouts[last.workout])state.activeWorkout=after(last.workout);
   save();if(storageOK)localStorage.setItem(DONE,b.savedAt||'yes');}catch(e){}}
 function applyTheme(){const dark=state.theme==='dark'||(state.theme==='auto'&&(native?.dark?native.dark():matchMedia('(prefers-color-scheme:dark)').matches));document.documentElement.dataset.theme=dark?'dark':'light';$('meta[name=theme-color]').content=dark?'#081319':'#f2f5f6';native?.bars?.(dark);}
 function updateWeight(key,diff){const value=wght(key);if(value===null)return showWeightModal(key);setWorking(key,Math.max(0,Math.min(1000,Math.round((value+diff)*100)/100)));save();render({keepScroll:true});if(!running())toast(`${ex[key].name}: ${fmt(wght(key))} kg · shared across workouts`)}
@@ -561,7 +562,10 @@ function finishSession(){drainNative();const d=state.draft;if(!d)return;const do
 function closeSession(d,ended){state.draft=null;ask=null;focusKey=undefined;if(!countDone(d))return [];
  const finished={...d,ended,weightsAtEnd:{}};for(const k of ['rest','skip','keep','resumed'])delete finished[k];if(state.plan.short)finished.short=true;const rows=review(d);
  for(const [key] of workouts[d.workout].items){const wt=wght(key);const hasSet=Object.values(d.entries?.[key]||{}).some(v=>v?.done);if(wt!==null&&hasSet)finished.weightsAtEnd[key]=wt;}
- state.history.push(finished);state.activeWorkout='ABCD'[('ABCD'.indexOf(d.workout)+1)%4];return rows;}
+ state.history.push(finished);state.activeWorkout=after(d.workout);delete state.looked;return rows;}
+const after=wk=>'ABCD'[('ABCD'.indexOf(wk)+1)%4];
+// Looking at another day must not change which workout is next. An hour later the app is back on the one after the last session.
+function backToNext(){if(!state.looked||state.draft||Date.now()-state.looked<3600000)return;delete state.looked;const last=state.history[state.history.length-1];if(last&&workouts[last.workout])state.activeWorkout=after(last.workout);save();render();}
 function showReview(wk,rows){const better=rows.filter(x=>x.good).length,pbs=rows.filter(x=>x.pb).length;openModal(`<button class="xclose" data-action="close" aria-label="Close">×</button><h3>Workout ${wk} done</h3><p>${better?`You beat last time on ${better} of ${rows.length} exercise${rows.length===1?'':'s'}.`:'Logged. These numbers are what you beat next time.'}${pbs?` ${pbs} personal best${pbs===1?'':'s'}.`:''}</p>${rows.map(x=>{const c=coach(x.key,wk,x.item);return `<div class="review"><div>${h(ex[x.key].name)}<small>Next: ${h(c.title)}${ex[x.key].type!=='cable'&&wght(x.key)&&c.weight!==wght(x.key)?`<br>${changeText(x.key,wght(x.key),c.weight)}`:''}</small></div><b class="${x.good?'good':''}">${x.pb?'★ ':''}${h(x.result)}</b></div>`;}).join('')}<div class="modal-actions"><button class="actionprimary" type="button" data-action="close">Done</button></div>`);}
 // A workout left open for hours was forgotten. Ask before today's sets are added to it. One with nothing logged just goes.
 const lastAct=d=>Math.max(d.started||0,...Object.values(d.entries||{}).flatMap(x=>Object.values(x||{}).filter(v=>v?.done).map(v=>v.time||0)));
@@ -598,7 +602,7 @@ document.body.addEventListener('click',e=>{const el=e.target.closest('[data-acti
  if(act==='close'){closeModal();return;}
  if(act.startsWith('t-')||act==='mode'){travelAct(act,el);return;}
  if(act==='nav'){view=el.dataset.view;render();return;}
- if(act==='day'){focusKey=undefined;ask=null;state.activeWorkout=el.dataset.day;save();view='train';render();return;}
+ if(act==='day'){focusKey=undefined;ask=null;state.activeWorkout=el.dataset.day;state.looked=Date.now();save();view='train';render();return;}
  if(act==='focus'){focusKey=openKey()===key?'':key;ask=null;render({keepScroll:true});return;}
  if(act==='set-other'){showSetModal(key,Number(el.dataset.i));return;}
  if(act==='theme'){state.theme=el.dataset.theme;save();applyTheme();render({keepScroll:true});return;}
@@ -663,7 +667,7 @@ if(e.target.id==='weightform'){e.preventDefault();const key=e.target.dataset.key
 });
 document.addEventListener('toggle',e=>{if(e.target.matches?.('[data-steps]'))stepsOpen=e.target.open;},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
-adoptBundled();applyTheme();save();drainNative();render();touched();checkStale();matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',applyTheme);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){drawRest();travelSync();touched();checkStale();}});
+adoptBundled();applyTheme();save();drainNative();render();touched();checkStale();backToNext();matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',applyTheme);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){drawRest();travelSync();touched();checkStale();backToNext();}});
 })();
 </script></body></html>

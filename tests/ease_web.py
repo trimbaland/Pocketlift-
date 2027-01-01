@@ -122,6 +122,16 @@ def main():
             page = open_with({**saved([], {"hip": 25}), "draft": {**left, "entries": {}}})
             assert state(page)["draft"] is None and not state(page)["history"]
 
+            # Looking at another day does not change which workout is next, once an hour has passed.
+            page = open_with(saved([session("C", "rdl", 25, [8] * 4, RECENT)], {"rdl": 25}, active="D"), clock=True)
+            page.locator('[data-action="day"][data-day="A"]').click()
+            page.reload()
+            assert state(page)["activeWorkout"] == "A"
+            page.clock.run_for(3_700_000)
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            assert state(page)["activeWorkout"] == "D" and "looked" not in state(page)
+            expect(page.locator("h1")).to_have_text("Workout D")
+
             # The screen stays on for five minutes after a touch, only on the workout screen.
             page = open_with(saved([], {"hip": 25}), clock=True)
             assert not page.evaluate("fake.awake")

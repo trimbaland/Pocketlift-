@@ -233,9 +233,10 @@ def main():
             assert page.evaluate("document.documentElement.dataset.theme") == "dark"
 
             # A backup carried by a private build fills gaps once and never overwrites the phone.
+            # The workout shown goes to the one after the last session (B after A), as someone may only have been looking at A.
             carried = saved([], {"hip": 25, "row": 72}, "D", steps={"hip": 0.25})
             hook = "window.PocketNative.bundled = () => " + json.dumps(json.dumps(carried)) + ";"
-            for mine, expected, day_open in ((saved([], {}), 25, "D"), (saved(hip([8, 8, 8, 8]), {"hip": 60}), 60, "A")):
+            for mine, expected, day_open in ((saved([], {}), 25, "D"), (saved(hip([8, 8, 8, 8]), {"hip": 60}), 60, "B")):
                 page = open_with(mine, [])
                 page.add_init_script(hook)
                 page.reload()
