@@ -336,7 +336,7 @@ def main():
             expect(page.locator("#setup")).to_contain_text("↑ 25 → 27.5 kg")
             expect(page.locator("#setup")).to_contain_text("Same dumbbells as flat press")
             page = open_with(saved(hip((5, 25, [7, 7, 7, 7])), {"hip": 25}))
-            expect(page.locator("#setup")).to_contain_text("Same weights as last time")
+            expect(page.locator("#setup")).to_contain_text("No weight changes today")
             page = open_with(saved([], {"row": 30}, "B"))
             expect(page.locator("#setup")).to_have_count(0)
 
