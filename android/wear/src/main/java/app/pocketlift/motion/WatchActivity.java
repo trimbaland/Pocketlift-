@@ -176,6 +176,8 @@ public class WatchActivity extends ComponentActivity {
                 break;
             }
         }
+        // Skipped on the phone: move on to what is left.
+        if (Plan.openSet(items.optJSONObject(index)) < 0 && Plan.firstOpen(items) >= 0) select(Plan.next(items, index));
         day = active;
         sid = session;
         counts = now;
@@ -349,7 +351,8 @@ public class WatchActivity extends ComponentActivity {
                 100, 93, 172, 18, 12, swap ? AMBER : TEAL, true).setBackground(fill(0xCC000000, 9));
         }
         text(item.optString("short") + " ›", 100, 113, 150, 20, 16, Color.WHITE, true).setOnClickListener(v -> { list = true; render(); });
-        button(amount(), "Change weight or reps", 100, 137, 122, 26, 14, PANEL, Color.WHITE, () -> { adjust = true; render(); });
+        String side = item.optString("side").isEmpty() ? "" : " a side";
+        button(amount() + side, "Change weight or reps", 100, 137, side.isEmpty() ? 122 : 142, 26, 14, PANEL, Color.WHITE, () -> { adjust = true; render(); });
         button("Log set " + (set + 1) + " of " + item.optInt("sets"), null, 100, 171, 116, 34, 14, TEAL, INK, () -> log(item, set));
     }
 
@@ -465,7 +468,9 @@ public class WatchActivity extends ComponentActivity {
         both(one, two, 68, 60);
         text("1 " + one.optString("short"), 52, 108, 95, 15, 10.5f, Color.WHITE, true);
         text("2 " + two.optString("short"), 148, 108, 95, 15, 10.5f, Color.WHITE, true);
-        wrap("One set of each, then rest.\nRepeat.", 100, 134, 164, 30, 12);
+        String kit = one.optString("kit"), other = two.optString("kit");
+        if (kit.isEmpty() || other.isEmpty()) wrap("One set of each, then rest.\nRepeat.", 100, 134, 164, 30, 12);
+        else wrap("1 " + kit + "\n2 " + other, 100, 134, 184, 30, 11).setTextColor(Color.WHITE);
         button("Got it", null, 100, 171, 96, 34, 15, TEAL, INK, () -> { introduced = first; render(); });
     }
 
@@ -506,7 +511,11 @@ public class WatchActivity extends ComponentActivity {
         else place(thumb(item, 10), 100, 41, 36, 36);
         clock = text(time(left), 100, 80, 130, 44, 40, Color.WHITE, true);
         text(set < 0 ? "Last one done" : (swap && fresh(items) ? "Next pair: " : "Next: ") + item.optString("short"), 100, 107, 160, 17, 14, Color.WHITE, true);
-        if (swap) text("then " + items.optJSONObject(partner).optString("short") + ", no rest", 100, 123, 166, 15, 12, AMBER, false);
+        String kit = set < 0 || Plan.done(item) > 0 ? "" : item.optString("kit");
+        if (!kit.isEmpty() && swap) kit = "1 " + kit + "\n2 " + items.optJSONObject(partner).optString("kit");
+        // Rest before something new is the time to set it up, so that takes the place of the plan.
+        if (!kit.isEmpty()) wrap(kit, 100, swap ? 125 : 123, 176, 24, swap ? 10 : 12).setTextColor(Color.WHITE);
+        else if (swap) text("then " + items.optJSONObject(partner).optString("short") + ", no rest", 100, 123, 166, 15, 12, AMBER, false);
         else if (set >= 0) text("Set " + (set + 1) + " of " + item.optInt("sets") + " · " + goal(item, set), 100, 123, 160, 15, 12, TEAL, false);
         button("+15 s", "Add 15 seconds of rest", 65, 148, 62, 32, 14, PANEL, Color.WHITE, () -> act(() -> Plan.restEvent(until + 15000)));
         button("Skip", "Skip rest", 135, 148, 62, 32, 14, TEAL, INK, () -> act(() -> Plan.restEvent(0)));
