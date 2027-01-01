@@ -60,9 +60,39 @@ public class PlanTest {
         eq(91000L, log(snap, "B", 1, 1000).getLong("restUntil"));
         eq(0, Plan.next(items, 1));
 
+        // What the watch announces before a set is what then happens, for every set of every workout.
+        snap = new JSONObject(raw);
+        for (char day : Plan.DAYS.toCharArray()) {
+            JSONObject own = new JSONObject(raw).put("active", String.valueOf(day));
+            JSONArray all = Plan.items(own, String.valueOf(day));
+            for (int at = 0; at >= 0; ) {
+                int pair = all.getJSONObject(at).getInt("pair"), partner = Plan.partner(all, at);
+                int[] after = Plan.after(all, at);
+                long until = log(own, String.valueOf(day), at, 1000).getLong("restUntil");
+                eq(until == 0 ? 0 : (int) ((until - 1000) / 1000), after[1]);
+                eq(Plan.next(all, at), after[0]);
+                eq(pair, pair < 0 ? -1 : partner < 0 ? pair : partner);
+                // No rest only ever means "switch to the partner" or "workout done".
+                if (after[1] == 0 && after[0] >= 0) eq(pair, after[0]);
+                at = after[0];
+            }
+            eq(-1, Plan.firstOpen(all));
+        }
+        items = Plan.items(snap, "B");
+        log(snap, "B", 0, 1000);
+        log(snap, "B", 1, 1000);
+
         // An event for another day cannot leak into a running workout.
         Plan.apply(snap, Plan.set("A", Plan.items(snap, "A").getJSONObject(0), 0, 5, 50, 1000));
         eq(0, Plan.done(Plan.items(snap, "A").getJSONObject(0)));
+        eq("4×6–10", Plan.plan(Plan.items(snap, "A").getJSONObject(0)));
+        for (char day : Plan.DAYS.toCharArray()) {
+            JSONArray all = Plan.items(snap, String.valueOf(day));
+            for (int i = 0; i < all.length(); i++) {
+                String plan = Plan.plan(all.getJSONObject(i));
+                if (!plan.matches("\\d×\\d+(–\\d+)?")) throw new AssertionError("does not fit the thin widget: " + plan);
+            }
+        }
         eq("62.5", Plan.kg(62.5));
         eq("60", Plan.kg(60));
         System.out.println("PASS: widget and floating panel rules on a real web snapshot.");

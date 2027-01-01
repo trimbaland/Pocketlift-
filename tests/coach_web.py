@@ -1,4 +1,5 @@
 """Behaviour tests for the coach, rest timer, damaged data and Android bridge, using synthetic data only."""
+import re
 import json
 import os
 import sys
@@ -16,7 +17,7 @@ FAKE_NATIVE = """
 window.fake = {snap: null, queue: %s, acked: 0};
 window.PocketNative = {push: s => fake.snap = JSON.parse(s), events: () => JSON.stringify(fake.queue),
   ack: id => { fake.acked = id; fake.queue = fake.queue.filter(e => e.id > id); }, floating: () => false,
-  floatOn: () => false, dark: () => !!window.fakeDark, bars: d => { fake.bars = d; }, setFloat() {}, showPanel() { fake.shown = true; }, pinWidget: () => true, finished() {}};
+  floatOn: () => false, dark: () => !!window.fakeDark, bars: d => { fake.bars = d; }, setFloat() {}, showPanel() { fake.shown = true; }, pinWidget: () => { fake.pinned = 'full'; return true; }, pinThinWidget: () => { fake.pinned = 'thin'; return true; }, finished() {}};
 """
 
 
@@ -151,7 +152,7 @@ def main():
                 assert page.locator('#dock [data-action="set-other"]').inner_text().split()[0] == str(reps)
                 log_set(page, "hip", reps)
                 expect(page.locator(".restpill")).to_be_visible()
-            expect(page.locator("#ex-A1")).to_have_class("cardex open  ")
+            expect(page.locator("#ex-A1")).to_have_class(re.compile(r"\bopen\b"))
             click(page, "rest-skip")
             expect(page.locator(".restpill")).to_have_count(0)
             click(page, "finish-session")
@@ -244,6 +245,27 @@ def main():
             page.reload()
             assert "hip" not in state(page)["weights"], "A carried backup must only be used once"
 
+            # An empty app takes a carried backup whole, settings included.
+            whole = {**saved(hip([8, 8, 8, 8]), {"hip": 60, "rear": 6}, "C"), "plates": [10, 2.5], "guess": ["rear"], "bodyGoal": 70,
+                     "plan": {"v": 2, "focus": ["back"], "days": 3, "short": True, "extra": {}, "set": True}, "savedAt": "2026-02-02"}
+            page = browser.new_context().new_page()
+            page.add_init_script(FAKE_NATIVE % "[]" + "window.PocketNative.bundled = () => " + json.dumps(json.dumps(whole)) + ";")
+            page.goto(url)
+            data = state(page)
+            for field in ("history", "weights", "plates", "guess", "bodyGoal", "plan", "activeWorkout"):
+                assert data[field] == whole[field], (field, data[field])
+
+            # An app that only has the older part gets the missing session and weigh-in, and keeps its own version of the rest.
+            old, new = session("A", "hip", 60, [8, 8], 1767000000000), session("B", "row", 72, [8, 8], 1767200000000)
+            mine = saved([old], {"hip": 62.5}, "B", body=[{"date": "2026-01-01", "kg": 80}])
+            carried = saved([{**old, "entries": {}}, new], {"hip": 60, "row": 72}, "C", body=[{"date": "2026-01-01", "kg": 99}, {"date": "2026-01-08", "kg": 79}])
+            page = open_with(mine, [])
+            page.add_init_script("window.PocketNative.bundled = () => " + json.dumps(json.dumps(carried)) + ";")
+            page.reload()
+            data = state(page)
+            assert data["history"] == [old, new] and [x["kg"] for x in data["body"]] == [80, 79], data
+            assert data["weights"] == {"hip": 62.5, "row": 72} and data["activeWorkout"] == "C", data
+
             # Unreadable data is set aside, never overwritten.
             page = open_with('{"schema":"pocketlift-1","history":[{"broken')
             expect(page.locator(".notice")).to_contain_text("set aside")
@@ -266,6 +288,9 @@ def main():
             page.evaluate("PocketLift.open('A', 4)")
             assert page.evaluate("PocketLift.back()") is False
             click(page, "nav", extra='[data-view="settings"]')
+            for action, kind in (("pin-widget", "full"), ("pin-thin-widget", "thin")):
+                click(page, action)
+                assert page.evaluate("fake.pinned") == kind
             assert page.evaluate("PocketLift.back()") is True
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Horizontal overflow"
 

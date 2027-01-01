@@ -44,19 +44,21 @@ public class WorkoutWidget extends AppWidgetProvider {
         draw(context, manager, id);
     }
 
+    /** Redraws every PocketLift widget, thin ones included. */
     static void refresh(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         if (manager == null) return;
         for (int id : manager.getAppWidgetIds(new ComponentName(context, WorkoutWidget.class))) draw(context, manager, id);
+        ThinWidget.refresh(context, manager);
     }
 
-    private static PendingIntent shift(Context context, int by) {
+    static PendingIntent shift(Context context, int by) {
         Intent intent = new Intent(context, WorkoutWidget.class).setAction(SHIFT).putExtra("by", by);
         return PendingIntent.getBroadcast(context, by, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     /** With permission a tap opens the floating panel on that exercise. Otherwise it opens the app there. */
-    private static PendingIntent open(Context context, String day, int index) {
+    static PendingIntent open(Context context, String day, int index) {
         Uri unique = Uri.parse("pocketlift://" + day + "/" + index);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         if (Settings.canDrawOverlays(context)) {
@@ -96,7 +98,7 @@ public class WorkoutWidget extends AppWidgetProvider {
             total += sets;
             double weight = Plan.startWeight(item);
             String kilos = weight > 0 ? Plan.kg(weight) + " kg" : "";
-            String progress = running ? logged + "/" + sets : sets + "×" + item.optString("reps").replaceAll("\\s*/.*", "");
+            String progress = running ? logged + "/" + sets : Plan.plan(item);
             boolean up = "up".equals(item.optString("status"));
             views.setViewVisibility(CELL[i], View.VISIBLE);
             views.setImageViewBitmap(IMG[i], Icons.draw(context, item.optString("key"), 144, logged, sets, i == current, false));

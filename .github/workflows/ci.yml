@@ -20,6 +20,7 @@ jobs:
       - run: python tests/coach_web.py snapshot.json
       - run: python tests/travel_web.py
       - run: python tests/goals_web.py
+      - run: python tests/watch_web.py
       - run: sudo apt-get update && sudo apt-get install -y libandroid-json-org-java
       - run: bash tools/test-android-logic.sh snapshot.json
   android:
@@ -36,9 +37,13 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
       - run: bash tools/build-android.sh
       - run: unzip -t dist/PocketLift-unsigned.apk
+      - run: unzip -t dist/PocketLift-Watch-unsigned.apk
       - uses: actions/upload-artifact@v4
         with:
           name: PocketLift-unsigned
-          path: dist/PocketLift-unsigned.apk
+          path: dist/*-unsigned.apk

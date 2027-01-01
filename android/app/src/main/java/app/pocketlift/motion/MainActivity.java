@@ -7,11 +7,13 @@ import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -44,6 +46,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_WATCH)) {
+            // A watch has no web view, so the phone file would close at once and look broken.
+            TextView wrong = new TextView(this);
+            wrong.setText("This is the phone file. Install the PocketLift file with Watch in its name.");
+            wrong.setTextColor(0xFFFFFFFF);
+            wrong.setBackgroundColor(0xFF000000);
+            wrong.setGravity(Gravity.CENTER);
+            int pad = Math.round(32 * getResources().getDisplayMetrics().density);
+            wrong.setPadding(pad, pad, pad, pad);
+            setContentView(wrong);
+            return;
+        }
         webView = new WebView(this);
         bars(night());
         webView.getSettings().setJavaScriptEnabled(true);
@@ -146,6 +160,7 @@ public class MainActivity extends Activity {
         OverlayService.stop(this);
         sync();
         WorkoutWidget.refresh(this);
+        WatchLink.send(this);
     }
 
     @Override
@@ -161,7 +176,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (live == this) live = null;
         ready = false;
-        webView.destroy();
+        if (webView != null) webView.destroy();
         super.onDestroy();
     }
 
@@ -282,6 +297,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void push(String json) { Store.push(MainActivity.this, json); }
         @JavascriptInterface public String events() { return Store.events(MainActivity.this).toString(); }
         @JavascriptInterface public void ack(double id) { Store.ack(MainActivity.this, (long) id); }
+        @JavascriptInterface public boolean watch() { return Store.watches(MainActivity.this).length() > 0; }
         @JavascriptInterface public boolean floating() { return OverlayService.showing(); }
         @JavascriptInterface public boolean floatOn() { return Store.floatOn(MainActivity.this) && Settings.canDrawOverlays(MainActivity.this); }
         @JavascriptInterface public void finished() { OverlayService.stop(MainActivity.this); }
@@ -315,10 +331,13 @@ public class MainActivity extends Activity {
             });
         }
 
-        @JavascriptInterface public boolean pinWidget() {
+        @JavascriptInterface public boolean pinWidget() { return pin(WorkoutWidget.class); }
+        @JavascriptInterface public boolean pinThinWidget() { return pin(ThinWidget.class); }
+
+        private boolean pin(Class<?> widget) {
             AppWidgetManager manager = getSystemService(AppWidgetManager.class);
             return manager != null && manager.isRequestPinAppWidgetSupported()
-                && manager.requestPinAppWidget(new ComponentName(MainActivity.this, WorkoutWidget.class), null, null);
+                && manager.requestPinAppWidget(new ComponentName(MainActivity.this, widget), null, null);
         }
 
         private void requestOverlay() {
