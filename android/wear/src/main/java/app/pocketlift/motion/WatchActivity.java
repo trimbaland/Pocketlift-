@@ -510,11 +510,12 @@ public class WatchActivity extends ComponentActivity {
         if (swap) both(item, items.optJSONObject(partner), 41, 34);
         else place(thumb(item, 10), 100, 41, 36, 36);
         clock = text(time(left), 100, 80, 130, 44, 40, Color.WHITE, true);
-        text(set < 0 ? "Last one done" : (swap && fresh(items) ? "Next pair: " : "Next: ") + item.optString("short"), 100, 107, 160, 17, 14, Color.WHITE, true);
         String kit = set < 0 || Plan.done(item) > 0 ? "" : item.optString("kit");
         if (!kit.isEmpty() && swap) kit = "1 " + kit + "\n2 " + items.optJSONObject(partner).optString("kit");
+        boolean two = !kit.isEmpty() && swap; // Two lines need the name a little higher to stay clear of the buttons.
+        text(set < 0 ? "Last one done" : (swap && fresh(items) ? "Next pair: " : "Next: ") + item.optString("short"), 100, two ? 102 : 107, 160, 17, two ? 13 : 14, Color.WHITE, true);
         // Rest before something new is the time to set it up, so that takes the place of the plan.
-        if (!kit.isEmpty()) wrap(kit, 100, swap ? 125 : 123, 176, 24, swap ? 10 : 12).setTextColor(Color.WHITE);
+        if (!kit.isEmpty()) wrap(kit, 100, two ? 120 : 123, 184, 24, two ? 9.5f : 10.5f).setTextColor(Color.WHITE);
         else if (swap) text("then " + items.optJSONObject(partner).optString("short") + ", no rest", 100, 123, 166, 15, 12, AMBER, false);
         else if (set >= 0) text("Set " + (set + 1) + " of " + item.optInt("sets") + " · " + goal(item, set), 100, 123, 160, 15, 12, TEAL, false);
         button("+15 s", "Add 15 seconds of rest", 65, 148, 62, 32, 14, PANEL, Color.WHITE, () -> act(() -> Plan.restEvent(until + 15000)));
