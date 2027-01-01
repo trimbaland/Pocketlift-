@@ -45,7 +45,7 @@ def main():
             page.goto(url)
             expect(page.locator(".cardex")).to_have_count(5)
             expect(page.locator("h1")).to_have_text("Workout A")
-            for day, count in [("B", 6), ("C", 6), ("D", 6), ("A", 5)]:
+            for day, count in [("B", 6), ("C", 5), ("D", 6), ("A", 5)]:
                 click(page, "day", extra=f'[data-day="{day}"]')
                 expect(page.locator(".cardex")).to_have_count(count)
             click(page, "focus", "hip")
@@ -60,9 +60,9 @@ def main():
             page.locator("#weightform button[type=submit]").click()
             assert state(page)["weights"]["lateral"] == 7.5
             click(page, "day", extra='[data-day="D"]')
-            # Finisher and ordinary lateral raise share the same working weight.
-            click(page, "focus", "finish")
-            click(page, "edit-weight", "finish")
+            # The same exercise shares one working weight across workouts.
+            click(page, "focus", "lateral")
+            click(page, "edit-weight", "lateral")
             expect(page.locator("#newweight")).to_have_value("7.5")
             click(page, "close")
 

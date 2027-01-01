@@ -13,7 +13,7 @@ class BundleTests(unittest.TestCase):
     def test_main_bundle(self):
         """Fully offline, with the V6 storage key and schema. V6 itself is preserved at commit d219ed2."""
         bundled = module.bundle(ROOT / "web/index.html")
-        self.assertEqual(len(re.findall(b'data:image/(gif|webp);base64,', bundled)), 52)
+        self.assertEqual(len(re.findall(b'data:image/(gif|webp);base64,', bundled)), 56)
         self.assertIn(b"pocketlift-data-v1", bundled)
         self.assertIn(b"schema:'pocketlift-1'", bundled)
         self.assertNotIn(b'"assets/', bundled)
@@ -21,7 +21,7 @@ class BundleTests(unittest.TestCase):
 
     def test_every_exercise_has_a_widget_icon(self):
         keys = re.findall(r"def\('(\w+)'", (ROOT / "web/index.html").read_text())
-        self.assertEqual(len(keys), 16)
+        self.assertEqual(len(keys), 18)
         self.assertFalse(list((ROOT / "web/assets").glob("*.gif")), "use animated WebP: it is far smaller")
         for key in keys:
             self.assertTrue((ROOT / f"android/app/src/main/res/drawable-nodpi/ex_{key}.webp").exists(), key)

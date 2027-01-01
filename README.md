@@ -8,8 +8,11 @@ Four strength workouts (A–D) with animated form guides, shared working weights
 
 New since the original:
 
-- **Progressive overload coach.** Beat last time by a rep, then add weight when every set tops the range: up to about 10% for legs and hips, 5% for upper body. Increases are offered when you start a workout. A set far over range prompts more weight straight away. One flat session adds a minute of rest; a second triggers one lighter session, then a return to the old best. A lift that starts too heavy (most sets under range) gets a lighter weight to build from. Steps default to the owner's gym: 6 kg cable stack, 2.5 kg barbell and dumbbell jumps; change them in Settings.
-- **Body tab** for weight and optional waist. A smoothed trend filters daily swings, and the summary compares your weekly pace with your lifts. It cannot measure body fat directly.
+- **Progressive overload coach.** Beat last time by a rep, then add weight when every set tops the range: up to about 10% for legs and hips, 5% for upper body. Increases are offered when you start a workout. A set far over range prompts more weight straight away. One flat session adds a minute of rest; a second triggers one lighter session, then a return to the old best. A lift that starts too heavy (most sets under range) gets a lighter weight to build from. Steps default to the owner's gym: 6 kg cable stack, 1.25 kg a side on the barbell and 2.5 kg dumbbell jumps; change them in Settings.
+- **Balanced plan.** Workouts A–D cover the whole body in three or four sessions a week, each about 35 minutes with plate changes. "Short on time" takes a set off each exercise.
+- **Plates.** Bar weights are the plates on one side, dumbbell weights the plates on one dumbbell, never counting the bar, and each card shows what goes on each side from the sizes you own. Before a workout, "Load before you start" lists the plates for every bar and dumbbell lift and what to add or take off since last time.
+- **Goals.** Pick up to three muscles to put first and how often you train. Progress shows weekly sets per muscle, finds gaps in the plan and adds a set in one tap, which the widget and floating panel follow. After the last set of an exercise the coach asks how much was left, or whether it hurt, and plans from the answer. Rules and sources: [docs/COACH.md](docs/COACH.md).
+- **Body tab** for weight and optional waist. A smoothed trend filters daily swings, and the summary compares your weekly pace with your lifts. Old weigh-ins can be pasted in as a list. It cannot measure body fat directly.
 - **Light and dark themes**, one-tap set logging and a thumb-reach action bar.
 - **Travel mode**: the owner's band-only hotel week (arrival pump plus A–D) with a guided timer, beeps, a screen that stays on, and a photo session.
 - **Progress view** with each exercise's best sets and trend.
@@ -60,6 +63,7 @@ python3 -m playwright install chromium
 python3 tests/smoke_web.py
 python3 tests/coach_web.py build/snapshot.json   # create build/ first
 python3 tests/travel_web.py
+python3 tests/goals_web.py
 bash tools/test-android-logic.sh build/snapshot.json
 ```
 
