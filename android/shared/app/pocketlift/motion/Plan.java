@@ -97,6 +97,15 @@ final class Plan {
         }
     }
 
+    /** What to add or take off before the first set of this exercise, or "" when the weight is the same as last time. */
+    static String change(JSONObject item) { return done(item) > 0 ? "" : item.optString("change"); }
+
+    static int changes(JSONArray items) {
+        int count = 0;
+        for (int i = 0; i < items.length(); i++) if (!change(items.optJSONObject(i)).isEmpty()) count++;
+        return count;
+    }
+
     /** What to do, such as 4×6–10. */
     static String plan(JSONObject item) {
         return item.optInt("sets") + "×" + item.optString("reps").replaceAll("\\s*/.*", "");
@@ -198,6 +207,7 @@ final class Plan {
                 snap.put("restUntil", 0);
                 return;
             }
+            item.put("change", ""); // The new weight is on now.
             sets.put(set, new JSONObject().put("reps", event.getInt("reps")).put("weight", event.opt("weight")));
             begin(snap, event);
             if (!event.isNull("weight")) {

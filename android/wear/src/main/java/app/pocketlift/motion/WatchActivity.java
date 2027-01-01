@@ -60,6 +60,9 @@ public class WatchActivity extends ComponentActivity {
     private long switchEnd;
     /** The last pair whose introduction was seen, by its first exercise. */
     private int introduced = -1;
+    /** Exercises whose new weight was confirmed in this workout, and the list shown before the start. */
+    private final java.util.Set<Integer> loaded = new java.util.HashSet<>();
+    private boolean before, listed;
     /** True on the screens where the bezel changes the reps. */
     private boolean logging;
     private String day, sid;
@@ -164,6 +167,10 @@ public class WatchActivity extends ComponentActivity {
             list = false;
             sure = false;
             introduced = -1;
+            loaded.clear();
+            if (listed) loaded.add(0); // Just shown in the list before the start.
+            listed = false;
+            before = false;
         } else {
             for (int i = 0; i < now.length; i++) {
                 if (now[i] == counts[i]) continue;
@@ -245,6 +252,7 @@ public class WatchActivity extends ComponentActivity {
         if (!view.optBoolean("running")) {
             counts = null;
             if (ambient) dim("Workout " + shownDay(view), "", "");
+            else if (before) changes(view);
             else idle(view);
             return;
         }
@@ -276,6 +284,7 @@ public class WatchActivity extends ComponentActivity {
         else if (Plan.firstOpen(items) < 0) finish(items);
         else if (set < 0) exercises(items);
         else if (switching) switchNow(item, set);
+        else if (toLoad(items) >= 0) load(items.optJSONObject(toLoad(items)), toLoad(items));
         else if (fresh(items) && introduced != first(items)) pair(items);
         else {
             logging = true;
@@ -299,6 +308,84 @@ public class WatchActivity extends ComponentActivity {
             if (!ambient) handler.postDelayed(this, (left - 1) % 1000 + 20);
         }
     };
+
+    /** The exercise coming up, or its partner, when its weight has to change first. Otherwise -1. */
+    private int toLoad(JSONArray items) {
+        if (!Plan.change(items.optJSONObject(index)).isEmpty() && !loaded.contains(index)) return index;
+        int partner = fresh(items) ? Plan.partner(items, index) : -1;
+        return partner >= 0 && !Plan.change(items.optJSONObject(partner)).isEmpty() && !loaded.contains(partner) ? partner : -1;
+    }
+
+    private static String fromTo(JSONObject item) {
+        return Plan.kg(item.optDouble("was", 0)) + " → " + Plan.kg(Plan.startWeight(item)) + " " + item.optString("unit", "kg");
+    }
+
+    /** One thing to do: change the weight. It waits for a tap, so it cannot be missed. */
+    private void load(JSONObject item, int at) {
+        text("Change weight", 100, 24, 120, 18, 14, AMBER, true);
+        place(thumb(item, 14), 100, 58, 44, 44);
+        text(item.optString("short"), 100, 92, 168, 18, 14, Color.WHITE, true);
+        text(Plan.change(item), 100, 113, 186, 20, 15, AMBER, true);
+        text(fromTo(item), 100, 130, 180, 15, 12, Color.WHITE, false);
+        text(item.optString("plates"), 100, 145, 170, 15, 12, MUTED, false);
+        button("Done", "Weight changed", 100, 173, 90, 32, 15, TEAL, INK, () -> { loaded.add(at); render(); });
+    }
+
+    /** Before the start: what to put on the bar and dumbbells, and what is different from last time. */
+    private void changes(JSONObject view) {
+        final String shown = shownDay(view);
+        JSONArray items = Plan.items(view, shown);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setPadding(px(18), px(22), px(18), px(40));
+        TextView title = label("Load first", 15, AMBER, true);
+        title.setGravity(Gravity.CENTER);
+        column.addView(title, new LinearLayout.LayoutParams(-1, px(24)));
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            String change = Plan.change(item), plates = item.optString("plates");
+            if (change.isEmpty() && plates.isEmpty()) continue;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setGravity(Gravity.CENTER);
+            row.setBackground(fill(PANEL, 16));
+            String now = Plan.kg(Plan.startWeight(item)) + " " + item.optString("unit", "kg");
+            String[] line = {item.optString("short"), change, change.isEmpty() ? now : fromTo(item), plates};
+            int tall = 10;
+            for (int j = 0; j < 4; j++) {
+                if (line[j].isEmpty()) continue;
+                TextView part = label(line[j], j < 2 ? 13 : 11.5f, j == 1 ? AMBER : j == 3 ? MUTED : Color.WHITE, j < 2);
+                part.setGravity(Gravity.CENTER);
+                row.addView(part, new LinearLayout.LayoutParams(-1, px(j < 2 ? 17 : 15)));
+                tall += j < 2 ? 17 : 15;
+            }
+            LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, px(tall));
+            place.bottomMargin = px(6);
+            column.addView(row, place);
+        }
+        TextView go = label("Start", 16, INK, true);
+        go.setGravity(Gravity.CENTER);
+        go.setBackground(fill(TEAL, 20));
+        go.setOnClickListener(v -> { listed = !Plan.change(items.optJSONObject(0)).isEmpty(); start(shown); });
+        column.addView(go, new LinearLayout.LayoutParams(-1, px(40)));
+        TextView back = label("Back", 13, MUTED, true);
+        back.setGravity(Gravity.CENTER);
+        back.setOnClickListener(v -> { before = false; render(); });
+        column.addView(back, new LinearLayout.LayoutParams(-1, px(36)));
+        scroll.addView(column);
+        scroll.setVerticalScrollBarEnabled(false);
+        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        scroll.setFocusableInTouchMode(true);
+        scroll.requestFocus();
+    }
+
+    private void start(String shown) {
+        picked = null;
+        before = false;
+        long now = System.currentTimeMillis();
+        act(() -> Plan.start(shown, "w" + Long.toString(now, 36), now));
+    }
 
     private final Runnable switched = () -> { switching = false; render(); };
 
@@ -326,16 +413,17 @@ public class WatchActivity extends ComponentActivity {
 
     private void idle(JSONObject view) {
         final String shown = shownDay(view);
-        JSONObject workout = Plan.workout(view, shown), first = Plan.items(view, shown).optJSONObject(0);
+        JSONObject first = Plan.items(view, shown).optJSONObject(0);
         if (first != null) picture(first.optString("key"));
         text("Workout " + shown, 100, 117, 130, 22, 18, Color.WHITE, true);
-        text(workout == null ? "" : workout.optString("title"), 100, 136, 164, 15, 12, MUTED, false);
+        int changes = Plan.changes(Plan.items(view, shown));
+        String line = changes == 1 ? "1 weight changes ›" : changes > 0 ? changes + " weights change ›" : "Plates to load ›";
+        text(line, 100, 136, 150, 18, 13, changes > 0 ? AMBER : MUTED, changes > 0).setOnClickListener(v -> { before = true; render(); });
         button("‹", "Previous workout", 24, 84, 36, 44, 24, PANEL, Color.WHITE, () -> { picked = Plan.shift(shown, -1); render(); });
         button("›", "Next workout", 176, 84, 36, 44, 24, PANEL, Color.WHITE, () -> { picked = Plan.shift(shown, 1); render(); });
         button("Start", null, 100, 166, 104, 36, 17, TEAL, INK, () -> {
-            picked = null;
-            long now = System.currentTimeMillis();
-            act(() -> Plan.start(shown, "w" + Long.toString(now, 36), now));
+            if (changes == 0) start(shown);
+            else { before = true; render(); }
         });
         if (WatchStore.waiting(this) > 0) text("Will sync to phone", 100, 191, 80, 11, 8, MUTED, false);
     }
@@ -509,13 +597,17 @@ public class WatchActivity extends ComponentActivity {
         text("Rest", 100, 16, 60, 14, 12, TEAL, true);
         if (swap) both(item, items.optJSONObject(partner), 41, 34);
         else place(thumb(item, 10), 100, 41, 36, 36);
-        clock = text(time(left), 100, 80, 130, 44, 40, Color.WHITE, true);
+        clock = text(time(left), 100, 78, 130, 44, 38, Color.WHITE, true);
         String kit = set < 0 || Plan.done(item) > 0 ? "" : item.optString("kit");
         if (!kit.isEmpty() && swap) kit = "1 " + kit + "\n2 " + items.optJSONObject(partner).optString("kit");
+        // A weight to change matters most while there is time to do it. What to set up comes on the next screen.
+        String change = set < 0 ? "" : Plan.change(item), other = swap && fresh(items) ? Plan.change(items.optJSONObject(partner)) : "";
+        boolean heavy = !change.isEmpty() || !other.isEmpty();
+        if (heavy) kit = change.isEmpty() || other.isEmpty() ? (swap ? change.isEmpty() ? "2 " : "1 " : "") + change + other : "1 " + change + "\n2 " + other;
         boolean two = !kit.isEmpty() && swap; // Two lines need the name a little higher to stay clear of the buttons.
-        text(set < 0 ? "Last one done" : (swap && fresh(items) ? "Next pair: " : "Next: ") + item.optString("short"), 100, two ? 102 : 107, 160, 17, two ? 13 : 14, Color.WHITE, true);
+        text(set < 0 ? "Last one done" : (swap && fresh(items) ? "Next pair: " : "Next: ") + item.optString("short"), 100, two ? 103.5f : 107, 160, 17, two ? 13 : 14, Color.WHITE, true);
         // Rest before something new is the time to set it up, so that takes the place of the plan.
-        if (!kit.isEmpty()) wrap(kit, 100, two ? 120 : 123, 184, 24, two ? 9.5f : 10.5f).setTextColor(Color.WHITE);
+        if (!kit.isEmpty()) wrap(kit, 100, two && kit.contains("\n") ? 121 : 122, 184, 24, heavy ? (kit.contains("\n") ? 10 : 13) : two ? 9.5f : 10.5f).setTextColor(heavy ? AMBER : Color.WHITE);
         else if (swap) text("then " + items.optJSONObject(partner).optString("short") + ", no rest", 100, 123, 166, 15, 12, AMBER, false);
         else if (set >= 0) text("Set " + (set + 1) + " of " + item.optInt("sets") + " · " + goal(item, set), 100, 123, 160, 15, 12, TEAL, false);
         button("+15 s", "Add 15 seconds of rest", 65, 148, 62, 32, 14, PANEL, Color.WHITE, () -> act(() -> Plan.restEvent(until + 15000)));

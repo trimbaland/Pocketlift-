@@ -31,7 +31,9 @@ public class PlanTest {
         JSONObject hip = Plan.items(snap, "A").getJSONObject(0);
         eq("up", hip.getString("status"));
         eq(65.0, Plan.startWeight(hip));
+        eq(false, Plan.change(hip).isEmpty());
         JSONObject event = log(snap, "A", 0, 1000);
+        eq("", Plan.change(hip));
         eq(91000L, event.getLong("restUntil"));
         eq(true, snap.getBoolean("running"));
         eq("A", Plan.day(snap, "C"));

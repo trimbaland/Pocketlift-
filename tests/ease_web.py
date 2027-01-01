@@ -44,8 +44,12 @@ def main():
             # Keeping the old weight holds everywhere, with the reps that fit it, and only for this workout.
             page = open_with(saved(earned, {"hip": 25, "flat": 20, "crunch": 30}))
             assert native(page, 0)["status"] == "up"
+            hip = native(page, 0)
+            assert hip["change"] == "Add 2.5 kg each side" and hip["was"] == 25 and hip["plates"].endswith("each side"), hip
+            assert native(page, 2)["change"] == "" and native(page, 2)["plates"] == ""
             click(page, "start-session")
             page.locator('[data-action="start-go"]:not([data-accept])').click()
+            assert native(page, 0)["change"] == ""
             hip = native(page, 0)
             assert hip["status"] == "beat" and hip["target"] == 25 and hip["targets"] == [10] * 4, hip
             what = page.locator(".logdock .what")
@@ -94,6 +98,11 @@ def main():
             start = {"id": 1, "type": "start", "workout": "A", "sid": "w1", "time": now}
             page = open_with(saved(earned, {"hip": 25}), [start])
             assert state(page)["weights"]["hip"] > 25 and state(page)["draft"]["id"] == "w1"
+            assert native(page, 0)["change"] == "Add 2.5 kg each side"
+            expect(page.locator(".logdock .what")).to_contain_text("Add 2.5 kg each side")
+            log(page)
+            assert native(page, 0)["change"] == ""
+            expect(page.locator(".logdock .what")).not_to_contain_text("Add 2.5")
             late = {"id": "w1", "workout": "A", "started": now, "entries": {}, "keep": True}
             assert state(open_with({**saved(earned, {"hip": 25}), "draft": late}, [start]))["weights"]["hip"] == 25
 
