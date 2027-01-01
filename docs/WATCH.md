@@ -22,6 +22,9 @@ Updates use the same steps and keep the data.
 - Each exercise opens on its moving picture, with the weight and reps below it. Tap the picture to enlarge it, or the weight and reps to change them. The bezel changes the reps.
 - Unpaired exercises stay on screen, with a rest after each set, until all their sets are done.
 - Paired exercises alternate, as on the phone. Before a pair starts, the watch shows both pictures and the order. The line above the exercise name says what follows the set: "Then switch" (amber, no rest) or "Then rest" (teal). After the first half an amber "Switch now, no rest" screen shows the partner for six seconds. After the second half the rest countdown shows both pictures again.
+- Before a new exercise or pair, the rest screen and the pair screen say what to set up, from the phone's `kit` text. One-sided lifts say "a side".
+- Starting here takes the day's target weights. "Keep old weights" and "Skip this one today" on the phone apply here too.
+- The start screen says how many weights change. Starting then lists what to load first. Before the first set of an exercise whose weight changed, "Change weight" stays up until Done is tapped. These come from the phone's `change`, `was` and `plates` text, so they are as fresh as the last time the phone app was open.
 
 ## Battery
 
@@ -30,6 +33,8 @@ Updates use the same steps and keep the data.
 - News from the phone that changes nothing on the watch causes no write, redraw or notification.
 - Without a running workout, or after ten minutes without a set or a tap, the app hands the always-on screen back to the watch face.
 - Turn wireless debugging off after installing. It is not part of the app, but it needs Wi-Fi, which costs the watch a lot of power.
+
+On the phone, the rest timer updates once a second and only while the app is in sight. Between sets the screen stays on for five minutes, turns down after 30 seconds without a touch, and comes back when it is touched or the rest ends. It may go off as soon as sets arrive from the watch. A burst of changes reaches the watch as one message, without the texts only the phone shows.
 
 ## How the two sides agree
 

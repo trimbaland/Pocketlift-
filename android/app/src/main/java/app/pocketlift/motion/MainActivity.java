@@ -12,8 +12,11 @@ import android.content.res.Configuration;
 import android.net.Uri;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -111,6 +114,38 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---- The screen is the phone's biggest battery cost, so between sets it stays readable but turns down.
+
+    private static final long DIM_AFTER = 30000;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean dims;
+    private final Runnable dimmer = new Runnable() {
+        @Override public void run() {
+            float now = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 0) / 255f;
+            // Never brighter than it was, and nothing to gain when it is already low.
+            if (now > 0.08f) brightness(Math.min(1, Math.max(0.05f, now * 0.35f)));
+        }
+    };
+
+    private void brightness(float value) {
+        WindowManager.LayoutParams window = getWindow().getAttributes();
+        if (window.screenBrightness == value) return;
+        window.screenBrightness = value;
+        getWindow().setAttributes(window);
+    }
+
+    private void brighten() {
+        handler.removeCallbacks(dimmer);
+        brightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+        if (dims && visible) handler.postDelayed(dimmer, DIM_AFTER);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (dims && event.getActionMasked() == MotionEvent.ACTION_DOWN) brighten();
+        return super.dispatchTouchEvent(event);
+    }
+
     private boolean night() {
         return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
     }
@@ -157,6 +192,7 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         visible = true;
+        brighten();
         OverlayService.stop(this);
         sync();
         WorkoutWidget.refresh(this);
@@ -166,6 +202,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         visible = false;
+        handler.removeCallbacks(dimmer);
         org.json.JSONObject snap = Store.snapshot(this);
         if (!isChangingConfigurations() && picked == null && saving == null && Store.floatOn(this) && Settings.canDrawOverlays(this)
             && snap != null && snap.optBoolean("running")) OverlayService.start(this, null, -1);
@@ -285,6 +322,20 @@ public class MainActivity extends Activity {
                     if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 }
+            });
+        }
+
+        /** True while the screen is only kept on between sets. Following a travel timer needs it bright. */
+        @JavascriptInterface public void dim(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { dims = on; brighten(); }
+            });
+        }
+
+        /** The rest is over: bright again. */
+        @JavascriptInterface public void glow() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { brighten(); }
             });
         }
 

@@ -21,6 +21,7 @@ jobs:
       - run: python tests/travel_web.py
       - run: python tests/goals_web.py
       - run: python tests/watch_web.py
+      - run: python tests/ease_web.py
       - run: sudo apt-get update && sudo apt-get install -y libandroid-json-org-java
       - run: bash tools/test-android-logic.sh snapshot.json
   android:

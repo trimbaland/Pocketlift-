@@ -4,6 +4,6 @@ plugins { id 'com.android.application' version '8.13.2' apply false }
 ext {
     appId = System.getenv('APP_ID') ?: 'app.pocketlift'
     appLabel = System.getenv('APP_LABEL') ?: 'PocketLift'
-    code = 23
-    version = '5.6'
+    code = 27
+    version = '5.10'
 }
