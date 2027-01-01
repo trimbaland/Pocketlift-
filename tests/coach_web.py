@@ -79,7 +79,7 @@ def main():
             expect(coach(page, "C1")).to_contain_text("Go up to 22.5 kg")
 
             stuck = open_with(saved(hip([8, 8, 7, 7], [8, 8, 7, 7], [8, 7, 7, 7]), {"hip": 60}))
-            expect(coach(stuck, "A0")).to_contain_text("Reset to 52.5 kg")
+            expect(coach(stuck, "A0")).to_contain_text("Reset to 53.75 kg")
             moving = open_with(saved(hip([8, 7, 7, 7], [8, 8, 7, 7], [8, 8, 8, 7]), {"hip": 60}))
             expect(coach(moving, "A0")).to_contain_text("Beat last time")
 
@@ -183,6 +183,7 @@ def main():
             old = saved([], {"hip": 60})
             old["draft"] = {"id": "x", "workout": "A", "started": 1000, "entries": {"hip": {"0": {"done": True, "reps": 8, "weight": 60, "time": 9000}}}}
             page = open_with(old)
+            click(page, "stale-go")
             click(page, "finish-session")
             assert state(page)["history"][0]["ended"] == 9000
             page = open_with(saved([], {}))
@@ -283,6 +284,7 @@ def main():
             assert data["draft"]["workout"] == "A" and list(data["draft"]["entries"]["hip"]) == ["0"], data
             assert data["weights"]["hip"] == 62.5
             assert page.evaluate("fake.acked") == 4 and page.evaluate("fake.queue.length") == 0
+            click(page, "stale-go")  # those sets carry very old times
             click(page, "float")
             assert page.evaluate("fake.shown")
             page.evaluate("PocketLift.open('A', 4)")

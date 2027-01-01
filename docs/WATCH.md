@@ -22,6 +22,8 @@ Updates use the same steps and keep the data.
 - Each exercise opens on its moving picture, with the weight and reps below it. Tap the picture to enlarge it, or the weight and reps to change them. The bezel changes the reps.
 - Unpaired exercises stay on screen, with a rest after each set, until all their sets are done.
 - Paired exercises alternate, as on the phone. Before a pair starts, the watch shows both pictures and the order. The line above the exercise name says what follows the set: "Then switch" (amber, no rest) or "Then rest" (teal). After the first half an amber "Switch now, no rest" screen shows the partner for six seconds. After the second half the rest countdown shows both pictures again.
+- Before a new exercise or pair, the rest screen and the pair screen say what to set up, from the phone's `kit` text. One-sided lifts say "a side".
+- Starting here takes the day's target weights. "Keep old weights" and "Skip this one today" on the phone apply here too.
 
 ## Battery
 
